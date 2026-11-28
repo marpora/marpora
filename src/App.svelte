@@ -247,7 +247,10 @@
     const previousId = activeId
     try {
       for (const tab of tabs.filter(isDirty)) { activate(tab.id); await new Promise<void>(resolve => requestAnimationFrame(() => resolve())); if (!await save()) return false }
-      return !tabs.some(isDirty)
+      if (tabs.some(isDirty)) return false
+      // Restart may happen before the debounced draft-storage effect runs.
+      try { localStorage.removeItem(draftKey); localStorage.removeItem('marpora.draft.v1') } catch { /* Optional recovery storage. */ }
+      return true
     } finally { activate(previousId) }
   }
   function showTemplates() { templateInitial = builtins[0].id; templatesOpen = true; preferencesOpen = false; exportOpen = false }
@@ -392,10 +395,10 @@
         if (payload === 'export-pdf') void exportFile('pdf')
         if (payload === 'quit') void getCurrentWindow().close()
       })
-      const drop = await listen<OpenDocument>('document-dropped', ({ payload }) => { if (!presenterSession && !presenterSetup && !templatesOpen) add(payload) })
-      const folderDrop = await listen<Folder>('folder-dropped', ({ payload }) => { if (!presenterSession && !presenterSetup && !templatesOpen) { setFolder(payload); void recentFolders().then(items => recent = items) } })
+      const drop = await listen<OpenDocument>('document-dropped', ({ payload }) => { if (!presenterSession && !presenterSetup && !templatesOpen && !updatesOpen && !updateInstalling) add(payload) })
+      const folderDrop = await listen<Folder>('folder-dropped', ({ payload }) => { if (!presenterSession && !presenterSetup && !templatesOpen && !updatesOpen && !updateInstalling) { setFolder(payload); void recentFolders().then(items => recent = items) } })
       const mediaDrop = await listen<[string, string]>('media-dropped', ({ payload: [kind, data] }) => {
-        if (presenterSession || presenterSetup || templatesOpen || fileBusy || active.kind !== 'markdown') return
+        if (presenterSession || presenterSetup || templatesOpen || updatesOpen || updateInstalling || fileBusy || active.kind !== 'markdown') return
         const bytes = Uint8Array.from(atob(data), char => char.charCodeAt(0))
         void editor?.insertMedia([new File([bytes], 'dropped-media', { type: kind })])
       })
