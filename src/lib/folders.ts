@@ -59,3 +59,10 @@ export async function browserResource(documentPath: string, relative: string): P
   }
   return null
 }
+
+export async function recentFolders(): Promise<Folder[]> { return desktop ? invoke('recent_folders') : [] }
+export async function reopenFolder(path: string): Promise<Folder> { return invoke('reopen_folder', { path }) }
+export async function createWorkspaceDocument(root: string, name: string, slides: boolean): Promise<OpenDocument> {
+  if (desktop) return invoke('create_workspace_document', { root, name, slides })
+  throw new Error('MAR_PORA:desktopWorkspaceOnly')
+}

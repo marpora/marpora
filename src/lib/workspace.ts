@@ -6,6 +6,7 @@ import type { OpenDocument } from './files'
 export type FileKind = 'markdown' | 'html' | 'pdf'
 export interface WorkspaceTab {
   id: string
+  revision: number
   kind: FileKind
   label: string
   path: string | null
@@ -32,7 +33,7 @@ export function kindForPath(path: string): FileKind {
 export function newTab(text: string, label: string, opened?: OpenDocument): WorkspaceTab {
   const kind = opened?.kind || 'markdown'
   return {
-    id: crypto.randomUUID(), kind, label, path: opened?.path || null, text,
+    id: crypto.randomUUID(), revision: 0, kind, label, path: opened?.path || null, text,
     savedText: text, lineEnding: opened?.lineEnding || 'lf', bom: opened?.bom || false,
     data: opened?.data ? decodeBase64(opened.data) : undefined,
     mode: 'auto', editing: 'live', layout: kind !== 'markdown' ? 'preview' : /^marp\s*:\s*true\s*$/m.test(text) ? 'split' : 'editor',

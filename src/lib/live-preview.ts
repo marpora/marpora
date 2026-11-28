@@ -4,8 +4,7 @@ import { syntaxTree } from '@codemirror/language'
 import type { SyntaxNode } from '@lezer/common'
 import MarkdownIt from 'markdown-it'
 import { translator, type Language, type MessageKey } from './i18n'
-import { desktop } from './files'
-import { invoke } from '@tauri-apps/api/core'
+import { resource } from './files'
 
 interface LiveOptions { language: Language; path: string | null }
 interface Span { from: number; to: number }
@@ -145,8 +144,8 @@ class RenderedBlock extends WidgetType {
         image.onload = () => view.requestMeasure()
         image.onerror = () => { image.title = t('imageFailed'); view.requestMeasure() }
         const source = image.getAttribute('src')
-        if (desktop && this.options.path && source && !/^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(source)) {
-          void invoke<string>('read_resource', { documentPath: this.options.path, relativePath: decodeURIComponent(source) }).then(url => { if (image.isConnected) image.src = url }).catch(() => { image.title = t('imageFailed') })
+        if (this.options.path && source && !/^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(source)) {
+          void resource(this.options.path, source).then(url => { if (image.isConnected) image.src = url }).catch(() => { image.title = t('imageFailed') })
         }
       })
     }

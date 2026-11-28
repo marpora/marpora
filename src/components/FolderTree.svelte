@@ -1,18 +1,19 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import FolderTree from './FolderTree.svelte'
   import { listFolder } from '../lib/folders'
   import type { FolderEntry } from '../lib/workspace'
   import { translator, type Language } from '../lib/i18n'
-  let { root, path, activePath, language, onopen }: { root: string; path: string; activePath: string | null; language: Language; onopen: (path: string) => void } = $props()
+  let { root, path, activePath, language, onopen, revision = 0 }: { revision?: number; root: string; path: string; activePath: string | null; language: Language; onopen: (path: string) => void } = $props()
   let children = $state<FolderEntry[]>([])
   let expanded = $state<string[]>([])
   let loading = $state(true)
   let error = $state('')
   const t = $derived(translator(language))
   $effect(() => {
-    const current = path
+    const current = path; void revision; error = ''
     let disposed = false
-    loading = true
+    if (untrack(() => !children.length)) loading = true
     void listFolder(root, current).then(entries => { if (!disposed) children = entries }).catch(cause => { if (!disposed) error = String(cause) }).finally(() => { if (!disposed) loading = false })
     return () => { disposed = true }
   })
@@ -30,7 +31,7 @@
           {:else}<span class="file-kind" aria-hidden="true">{entry.name.match(/\.([^.]+)$/)?.[1].toLowerCase() === 'pdf' ? 'P' : /\.html?$/i.test(entry.name) ? 'H' : '#'}</span>{/if}
           <span class="entry-name">{entry.name}</span>
         </button>
-        {#if entry.directory && expanded.includes(entry.path)}<FolderTree {root} path={entry.path} {activePath} {language} {onopen}/>{/if}
+        {#if entry.directory && expanded.includes(entry.path)}<FolderTree {root} path={entry.path} {activePath} {language} {onopen} {revision}/>{/if}
       </li>
     {/each}
   </ul>

@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import { previewDocument } from '../lib/render'
   import type { AudienceDeck } from '../lib/presentation'
-  let { deck, slide = 0, step = Infinity, title, strip = false, thumbHeight = 100, onready }: { deck: AudienceDeck; slide?: number; step?: number; title: string; strip?: boolean; thumbHeight?: number; onready?: () => void } = $props()
+  let { deck, slide = 0, step = Infinity, title, strip = false, thumbHeight = 100, onready, interactive = false, onkey }: { deck: AudienceDeck; slide?: number; step?: number; title: string; strip?: boolean; thumbHeight?: number; onready?: () => void; interactive?: boolean; onkey?: (event: KeyboardEvent) => void } = $props()
   let frame = $state<HTMLIFrameElement>()
   let ready = $state(0)
   let polyfill: Array<(options: { target: ParentNode }) => void> = []
@@ -14,6 +14,7 @@
     if (!target) return
     target.querySelectorAll('#preview>div>svg').forEach((svg, index) => {
       svg.classList.toggle('current', index === slide)
+      if (index !== slide) svg.querySelectorAll('video,audio').forEach(media => (media as HTMLMediaElement).pause())
       svg.querySelectorAll('[data-marpit-fragment]').forEach(fragment => fragment.classList.toggle('unrevealed', !strip && Number(fragment.getAttribute('data-marpit-fragment')) > step))
     })
     polyfill.forEach(apply => apply({ target }))
@@ -28,9 +29,12 @@
   })
   async function loaded() {
     ready++; observe(); update()
+    if (frame) { if (interactive && deck.html.includes('<video')) frame.removeAttribute('tabindex'); else frame.tabIndex = -1 }
+    if (interactive && onkey) frame?.contentDocument?.addEventListener('keydown', onkey)
+    frame?.contentDocument?.addEventListener('click', event => { if ((event.target as Element)?.closest('a')) event.preventDefault() })
     await frame?.contentDocument?.fonts.ready
     update(); onready?.()
   }
   $effect(() => { void ready; void slide; void step; void strip; update() })
 </script>
-<iframe class="presentation-surface" bind:this={frame} {title} sandbox="allow-same-origin" tabindex="-1" srcdoc={html} onload={loaded}></iframe>
+<iframe class="presentation-surface" class:interactive-media={interactive && deck.html.includes('<video')} bind:this={frame} {title} sandbox="allow-same-origin" srcdoc={html} onload={loaded}></iframe>

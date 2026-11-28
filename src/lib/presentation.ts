@@ -33,8 +33,8 @@ export function formatTime(milliseconds: number): string {
 }
 export function keyAction(event: KeyboardEvent): PresentationAction | undefined {
   if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
-  const target = event.target instanceof Element ? event.target : null
-  if (target?.closest('input,textarea,select,[contenteditable="true"]')) return
+  const target = (event.target as Element)?.nodeType === 1 ? event.target as Element : null
+  if (target?.closest('input,textarea,select,video,audio,[contenteditable="true"]')) return
   if (event.key === ' ' && target?.closest('button')) return
   if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(event.key)) return { kind: 'next' }
   if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(event.key)) return { kind: 'previous' }
@@ -58,8 +58,8 @@ export async function preparePresentation(result: RenderedPreview, path: string 
   const local = (url: string) => !/^(?:[a-z][\w+.-]*:|\/|#)/i.test(url)
   const cache = new Map<string, Promise<string>>()
   const embed = (url: string) => { if (!cache.has(url)) cache.set(url, resource(path, url)); return cache.get(url)! }
-  await Promise.all(Array.from(doc.querySelectorAll('img,image')).map(async element => {
-    const attribute = element.tagName.toLowerCase() === 'img' ? 'src' : element.hasAttribute('href') ? 'href' : 'xlink:href'
+  await Promise.all(Array.from(doc.querySelectorAll('img,image,video,audio,source')).map(async element => {
+    const attribute = element.tagName.toLowerCase() !== 'image' ? 'src' : element.hasAttribute('href') ? 'href' : 'xlink:href'
     const url = element.getAttribute(attribute)
     if (url && local(url)) element.setAttribute(attribute, await embed(url))
     element.removeAttribute('srcset')

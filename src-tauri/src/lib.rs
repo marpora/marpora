@@ -12,6 +12,7 @@ use tauri::{
     Emitter, Manager,
 };
 use tauri_plugin_dialog::DialogExt;
+mod assets;
 mod export;
 mod presenter;
 mod workspace;
@@ -446,6 +447,10 @@ pub fn run() {
         .manage(workspace::Folders::default())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            assets::save_asset,
+            workspace::recent_folders,
+            workspace::reopen_folder,
+            workspace::create_workspace_document,
             open_document,
             save_document,
             open_theme,
@@ -456,6 +461,7 @@ pub fn run() {
             workspace::list_folder,
             workspace::open_workspace_file,
             workspace::read_document,
+            workspace::document_stamp,
             workspace::read_resource,
             export::export_document,
             presenter::presentation_displays,
@@ -490,7 +496,34 @@ pub fn run() {
                                 &path,
                             ) {
                                 Ok(folder) => {
+                                    let _ = workspace::remember_folder(&app, &folder);
                                     let _ = app.emit("folder-dropped", folder);
+                                }
+                                Err(error) => {
+                                    let _ = app.emit("document-error", error);
+                                }
+                            }
+                            continue;
+                        }
+                        let ext = path
+                            .extension()
+                            .and_then(|v| v.to_str())
+                            .unwrap_or("")
+                            .to_lowercase();
+                        let kind = match ext.as_str() {
+                            "png" => Some("image/png"),
+                            "jpg" | "jpeg" => Some("image/jpeg"),
+                            "gif" => Some("image/gif"),
+                            "webp" => Some("image/webp"),
+                            "mp4" => Some("video/mp4"),
+                            "webm" => Some("video/webm"),
+                            _ => None,
+                        };
+                        if let Some(kind) = kind {
+                            match read_limited(&path, MAX_IMAGE) {
+                                Ok(bytes) => {
+                                    let _ =
+                                        app.emit("media-dropped", (kind, STANDARD.encode(bytes)));
                                 }
                                 Err(error) => {
                                     let _ = app.emit("document-error", error);

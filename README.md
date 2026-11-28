@@ -8,6 +8,12 @@
 
 Marpora is an early desktop prototype for writing Markdown and making presentations from the same plain-text files. It uses the system WebView and does **not bundle Chromium or Node.js**.
 
+## New in v0.5.0
+
+v0.5.0 adds compact editor chrome and Focus mode; persistent recent workspaces and new files; a local AI CLI with revision-checked writes and automatic disk refresh; and paste/drop image import with Marp layouts, animated images and native video embeds. Download the [v0.5.0 release](https://github.com/marpora/marpora/releases/tag/v0.5.0) for macOS. The CLI runs from the source checkout.
+
+See the [AI workflow and CLI](docs/ai-workflow.md), [media guide](docs/media.md), [product direction](docs/product-direction.md) and [website deployment](website/README.md).
+
 ## What works
 
 - **Live editing:** formatted headings, emphasis, links, lists and quotes. Click rendered code, tables or images to edit the original Markdown. Switch to source mode without losing selection or undo history.
@@ -98,12 +104,12 @@ Playwright uses an installed Chrome on macOS. Elsewhere, run `npx playwright ins
 
 This is a prototype, verified locally on Apple Silicon macOS. The [packaging workflow](.github/workflows/packages.yml) builds Apple Silicon and Intel Mac DMGs on pushes to main, version tags or manual runs. Windows/Linux distribution is planned for a later release; cross-platform source support remains in place. Intel runtime behavior still needs validation on an Intel Mac. Main-branch builds upload DMGs as downloadable Actions artifacts for 30 days. Version tags automatically publish a GitHub Release with both installers and SHA-256 checksums after all builds and verification pass. See [release instructions](docs/releasing.md). Local macOS builds are ad-hoc signed, without Developer ID signing or notarization.
 
-Complex blocks use source editing rather than rich table-cell operations. Arbitrary Marp plugins, editing PDFs/HTML, Finder file associations, an online theme store and filesystem watching are not implemented. Large-document performance has not been benchmarked; Marp rendering still runs on the UI thread. HTML scripts are intentionally disabled in previews, so third-party JavaScript features are not reproduced. PDF.js renders a canvas, without text selection or a search layer yet.
+Complex blocks use source editing rather than rich table-cell operations. Arbitrary Marp plugins, editing PDFs/HTML, Finder file associations, an online theme store and OS filesystem watching are not implemented. Active Markdown files are checked by lightweight metadata polling and on focus. Large-document performance has not been benchmarked; Marp rendering still runs on the UI thread. HTML scripts are intentionally disabled in previews, so third-party JavaScript features are not reproduced. PDF.js renders a canvas, without text selection or a search layer yet.
 
 The project has no telemetry or cloud sync. Referenced remote images and theme resources can still make network requests. Optional draft recovery uses local WebView storage and does not replace saving to disk.
 
 ## Project
 
-The application stays in **[marpora/marpora](https://github.com/marpora/marpora)**. A future product website can live in `marpora/website`, with reusable themes in a separate `marpora/themes` repository. These are planned destinations, not currently published services. See the [repository plan](docs/github/repository-plan.md).
+The application and product website source stay in **[marpora/marpora](https://github.com/marpora/marpora)**. The static bilingual site lives in `website/` and targets Cloudflare Workers Static Assets at [marpora.com](https://marpora.com). A separate `marpora/themes` repository remains a possible future destination. See the [repository plan](docs/github/repository-plan.md).
 
 Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Marpora is available under the [MIT license](LICENSE). It is an independent project and is not affiliated with Typora or the Marp team.

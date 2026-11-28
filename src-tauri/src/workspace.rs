@@ -1,18 +1,20 @@
 use super::{decode_document, grant, read_limited, require_grant, Documents, OpenDocument};
 use base64::{engine::general_purpose::STANDARD, Engine};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use std::io::Write;
 use std::{
     collections::HashSet,
     fs,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
+use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
 
 #[derive(Clone, Default)]
 pub struct Folders(pub Arc<Mutex<HashSet<PathBuf>>>);
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct Folder {
     path: String,
     name: String,
@@ -120,7 +122,9 @@ pub async fn open_folder(
             return Ok(None);
         };
         let path = selected.into_path().map_err(|error| error.to_string())?;
-        register_folder(&folders, &path).map(Some)
+        let folder = register_folder(&folders, &path)?;
+        remember_folder(&app, &folder)?;
+        Ok(Some(folder))
     })
     .await
     .map_err(|error| error.to_string())?
@@ -225,6 +229,8 @@ pub async fn read_resource(
             "gif" => "image/gif",
             "webp" => "image/webp",
             "avif" => "image/avif",
+            "mp4" => "video/mp4",
+            "webm" => "video/webm",
             "css" => "text/css",
             "woff2" => "font/woff2",
             "woff" => "font/woff",
@@ -278,4 +284,126 @@ mod tests {
         assert!(resource_path(&folders, &file, "../image.png").is_ok());
         assert!(resource_path(&folders, &file, "../../private.png").is_err());
     }
+}
+
+fn history_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_config_dir()
+        .map_err(|e| e.to_string())?
+        .join("workspaces.json"))
+}
+fn history(app: &tauri::AppHandle) -> Result<Vec<Folder>, String> {
+    let path = history_path(app)?;
+    if !path.exists() {
+        return Ok(vec![]);
+    }
+    serde_json::from_slice(&read_limited(&path, 64 * 1024)?).map_err(|e| e.to_string())
+}
+pub fn remember_folder(app: &tauri::AppHandle, folder: &Folder) -> Result<(), String> {
+    let mut items = history(app).unwrap_or_default();
+    items.retain(|item| item.path != folder.path);
+    items.insert(0, folder.clone());
+    items.truncate(8);
+    let path = history_path(app)?;
+    let parent = path.parent().ok_or("MAR_PORA:badDirectory")?;
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    let mut file = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
+    file.write_all(&serde_json::to_vec(&items).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    file.persist(path).map_err(|e| e.to_string())?;
+    Ok(())
+}
+#[tauri::command]
+pub fn recent_folders(app: tauri::AppHandle) -> Result<Vec<Folder>, String> {
+    history(&app)
+}
+#[tauri::command]
+pub fn reopen_folder(
+    app: tauri::AppHandle,
+    folders: tauri::State<'_, Folders>,
+    path: String,
+) -> Result<Folder, String> {
+    if !history(&app)?.iter().any(|item| item.path == path) {
+        return Err("MAR_PORA:folderPermission".into());
+    }
+    let folder = register_folder(&folders, Path::new(&path))?;
+    remember_folder(&app, &folder)?;
+    Ok(folder)
+}
+fn create_file(root: &Path, name: &str, text: &str) -> Result<PathBuf, String> {
+    if name.is_empty()
+        || name.len() > 200
+        || name.starts_with('.')
+        || name.contains(['/', '\\', ':'])
+        || !name.to_lowercase().ends_with(".md")
+    {
+        return Err("MAR_PORA:invalidDocumentName".into());
+    }
+    let destination = root.join(name);
+    let mut temporary = tempfile::NamedTempFile::new_in(root).map_err(|e| e.to_string())?;
+    temporary
+        .write_all(text.as_bytes())
+        .map_err(|e| e.to_string())?;
+    temporary.persist_noclobber(&destination).map_err(|e| {
+        if e.error.kind() == std::io::ErrorKind::AlreadyExists {
+            "MAR_PORA:fileExists".into()
+        } else {
+            e.to_string()
+        }
+    })?;
+    Ok(destination)
+}
+#[tauri::command]
+pub async fn create_workspace_document(
+    folders: tauri::State<'_, Folders>,
+    documents: tauri::State<'_, Documents>,
+    root: String,
+    name: String,
+    slides: bool,
+) -> Result<OpenDocument, String> {
+    let folders = folders.inner().clone();
+    let documents = documents.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = authorized_folder(&folders, &root)?;
+        let source = if slides { "---\nmarp: true\ntheme: default\npaginate: true\n---\n\n# Your next idea\n\n---\n\n## Make it clear\n" } else { "# Untitled\n" };
+        let path = create_file(&root, &name, source)?;
+        let document = decode_document(&path)?; grant(&documents, path.canonicalize().map_err(|e| e.to_string())?)?; Ok(document)
+    }).await.map_err(|e| e.to_string())?
+}
+#[cfg(test)]
+mod creation_tests {
+    use super::*;
+    #[test]
+    fn creating_documents_never_overwrites_or_escapes() {
+        let root = tempfile::tempdir().unwrap();
+        let path = create_file(root.path(), "deck.md", "original").unwrap();
+        assert!(create_file(root.path(), "deck.md", "replaced").is_err());
+        for name in [
+            "../out.md",
+            "sub/file.md",
+            ".hidden.md",
+            "foo.pdf",
+            "C:\\out.md",
+        ] {
+            assert!(create_file(root.path(), name, "").is_err());
+        }
+        assert_eq!(fs::read_to_string(path).unwrap(), "original");
+    }
+}
+
+#[tauri::command]
+pub fn document_stamp(
+    documents: tauri::State<'_, Documents>,
+    path: String,
+) -> Result<String, String> {
+    let path = require_grant(&documents, Path::new(&path))?;
+    let metadata = fs::metadata(path).map_err(|e| e.to_string())?;
+    let modified = metadata
+        .modified()
+        .map_err(|e| e.to_string())?
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_nanos();
+    Ok(format!("{}:{}", metadata.len(), modified))
 }

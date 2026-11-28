@@ -1,5 +1,9 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
+  import MediaPanel from './components/MediaPanel.svelte'
+  import WorkspaceCreate from './components/WorkspaceCreate.svelte'
+  import AiHelp from './components/AiHelp.svelte'
+  import { importMedia, mediaMarkdown, defaultMediaOptions, type MediaOptions } from './lib/media'
   import TemplateLibrary from './components/TemplateLibrary.svelte'
   import { builtins, importPack, loadLibrary } from './lib/template-library'
   import { applyTheme, type ThemePack } from './lib/theme-pack'
@@ -18,7 +22,7 @@
   import { loadPreferences, preferencesKey, resolveAppearance } from './lib/preferences'
   import { characterCount, effectiveMode, fileName, slideStarts } from './lib/document'
   import { desktop, loadTheme, openDocument, saveDocument, type OpenDocument } from './lib/files'
-  import { openFolder, openFolderFile } from './lib/folders'
+  import { openFolder, openFolderFile, recentFolders, reopenFolder, createWorkspaceDocument } from './lib/folders'
   import { newTab, tabForDocument, isDirty, EditorSessions, serializeDrafts, restoreDrafts, draftKey, type WorkspaceTab, type Folder } from './lib/workspace'
   import { renderPreview, importHtml, type RenderedPreview } from './lib/render'
   import { standaloneHtml, writeExport } from './lib/export'
@@ -44,6 +48,12 @@
   const sessions = new EditorSessions()
   let folder = $state<Folder | null>(null)
   let sidebar = $state(false)
+  let recent = $state<Folder[]>([]), creatingFile = $state(false), aiOpen = $state(false), mediaOpen = $state(false), focused = $state(false)
+  let mediaOptions = $state<MediaOptions>({ ...defaultMediaOptions })
+  let external = $state<{ id: string; document: OpenDocument } | null>(null), diskNotice = $state(false)
+  const ignoredDisk = new Map<string, string>()
+  let checkingDisk = false
+  const diskStamps = new Map<string, string>()
   let folderRevision = $state(0)
   let line = $state(1), column = $state(1), offset = $state(0), progress = $state(0)
   let sync = $state(true), wrap = $state(true), step = $state(0), showNotes = $state(false)
@@ -117,7 +127,7 @@
     if (desktop) { const { ask } = await import('@tauri-apps/plugin-dialog'); return ask(question, { title: 'Marpora', kind: 'warning', okLabel: t('discard'), cancelLabel: t('keepEditing') }) }
     return window.confirm(question)
   }
-  function activate(id: string) { activeId = id; step = 0; line = 1; column = 1; progress = 0; error = ''; exported = null }
+  function activate(id: string) { activeId = id; step = 0; line = 1; column = 1; progress = 0; error = ''; exported = null; external = null; diskNotice = false }
   function add(opened: OpenDocument) {
     const existing = tabs.find(tab => tab.path === opened.path)
     if (existing) { activate(existing.id); return }
@@ -151,9 +161,60 @@
   async function chooseFolder() {
     if (fileBusy) return
     fileBusy = true
-    try { const opened = await openFolder(); if (opened) { folder = opened; sidebar = true; folderRevision++ } }
+    try { const opened = await openFolder(); if (opened) { setFolder(opened); recent = await recentFolders() } }
     catch (cause) { error = t('openFailed', { error: errorMessage(cause, preferences.language) }) }
     finally { fileBusy = false }
+  }
+  function setFolder(opened: Folder) { folder = opened; sidebar = true; folderRevision++; external = null }
+  async function reopen(path: string) {
+    if (fileBusy) return
+    fileBusy = true
+    try { setFolder(await reopenFolder(path)); recent = await recentFolders() }
+    catch (cause) { error = errorMessage(cause, preferences.language) }
+    finally { fileBusy = false }
+  }
+  async function createFile(name: string, slides: boolean) {
+    if (!folder) return
+    try { add(await createWorkspaceDocument(folder.path, name, slides)); folderRevision++ }
+    catch (cause) { throw new Error(errorMessage(cause, preferences.language)) }
+  }
+  async function addMedia(files: File[]): Promise<string> {
+    if (active.kind !== 'markdown' || fileBusy) return ''
+    if (desktop && !active.path && !await save()) return ''
+    const tab = active, options = { ...mediaOptions }, slides = currentMode === 'slides'
+    fileBusy = true
+    try {
+      const inserted: string[] = []
+      for (const file of files) inserted.push(mediaMarkdown(await importMedia(file, tab.path), file.type, options, slides))
+      folderRevision++; mediaOpen = false
+      return inserted.join('\n\n')
+    } finally { fileBusy = false }
+  }
+  function loadDisk(opened: OpenDocument, id: string) {
+    const tab = tabs.find(tab => tab.id === id)
+    if (!tab) return
+    tab.text = opened.text; tab.savedText = opened.text; tab.bom = opened.bom; tab.lineEnding = opened.lineEnding; tab.revision++
+    ignoredDisk.delete(id); external = null; diskNotice = true
+  }
+  async function checkDisk() {
+    if (!desktop || checkingDisk || fileBusy || presenterSession || presenterSetup || templatesOpen) return
+    const tab = active
+    if (!tab.path || tab.kind !== 'markdown') return
+    checkingDisk = true
+    try {
+      const { invoke } = await import('@tauri-apps/api/core')
+      const snapshot = tab.savedText
+      const stamp = await invoke<string>('document_stamp', { path: tab.path })
+      if (diskStamps.get(tab.id) === stamp) return
+      const opened = await invoke<OpenDocument>('read_document', { path: tab.path })
+      if (activeId !== tab.id || fileBusy || snapshot !== tab.savedText) return
+      diskStamps.set(tab.id, stamp)
+      if (opened.text === tab.savedText) { if (external?.id === tab.id) external = null; return }
+      if (opened.text === tab.text) { tab.savedText = opened.text; external = null; return }
+      if (!isDirty(tab)) loadDisk(opened, tab.id)
+      else if (ignoredDisk.get(tab.id) !== opened.text) external = { id: tab.id, document: opened }
+    } catch { /* Missing files keep the buffer. Save still reports conflicts. */ }
+    finally { checkingDisk = false }
   }
   async function openEntry(path: string) {
     if (!folder || fileBusy) return
@@ -260,11 +321,13 @@
     presentButton?.focus({ preventScroll: true })
   }
   function keyboard(event: KeyboardEvent, fromPreview = false) {
-    if (event.isComposing) return
+    if (event.isComposing || ((event.target as Element)?.nodeType === 1 && (event.target as Element).closest('video,audio'))) return
+    if (aiOpen || creatingFile) return
     if (templatesOpen) { if (event.key === 'Escape') { event.preventDefault(); closeTemplates() }; return }
     if (presenterSession) { const action = keyAction(event); if (action) { event.preventDefault(); presenterHost?.action(action) }; return }
     if (presenterSetup) { if (event.key === 'Escape') { event.preventDefault(); cancelPresentation() }; return }
-    if (event.key === 'Escape') { preferencesOpen = false; exportOpen = false }
+    if (event.key === 'Escape') { preferencesOpen = false; exportOpen = false; mediaOpen = false; if (focused) focused = false }
+    if (fileBusy) return
     const mod = event.metaKey || event.ctrlKey
     if (mod && event.key === '/' && active.kind === 'markdown') { event.preventDefault(); active.editing = editing === 'live' ? 'source' : 'live'; if (layout === 'preview') active.layout = 'editor' }
     else if (mod && event.key.toLowerCase() === 'o') { event.preventDefault(); void (event.shiftKey ? chooseFolder() : open()) }
@@ -293,7 +356,11 @@
     } catch { /* Ignore damaged optional drafts. */ }
     void loadLibrary().then(packs => { templatePacks = [...packs]; themeRevision++ })
     initialized = true
-    if (!desktop) return () => { void presenterHost?.stop(); media.removeEventListener('change', updateSystemTheme) }
+    void recentFolders().then(items => recent = items).catch(() => {})
+    const diskTimer = desktop ? setInterval(() => { void checkDisk(); if (folder && !fileBusy && !presenterSession && !creatingFile) folderRevision++ }, 3000) : undefined
+    const diskFocus = () => { void checkDisk() }
+    window.addEventListener('focus', diskFocus)
+    if (!desktop) return () => { clearInterval(diskTimer); window.removeEventListener('focus', diskFocus); void presenterHost?.stop(); media.removeEventListener('change', updateSystemTheme) }
     const cleanups: Array<() => void> = []; let disposed = false
     void (async () => {
       const { getCurrentWindow } = await import('@tauri-apps/api/window')
@@ -316,17 +383,22 @@
         if (payload === 'quit') void getCurrentWindow().close()
       })
       const drop = await listen<OpenDocument>('document-dropped', ({ payload }) => { if (!presenterSession && !presenterSetup && !templatesOpen) add(payload) })
-      const folderDrop = await listen<Folder>('folder-dropped', ({ payload }) => { if (!presenterSession && !presenterSetup && !templatesOpen) { folder = payload; sidebar = true; folderRevision++ } })
+      const folderDrop = await listen<Folder>('folder-dropped', ({ payload }) => { if (!presenterSession && !presenterSetup && !templatesOpen) { setFolder(payload); void recentFolders().then(items => recent = items) } })
+      const mediaDrop = await listen<[string, string]>('media-dropped', ({ payload: [kind, data] }) => {
+        if (presenterSession || presenterSetup || templatesOpen || fileBusy || active.kind !== 'markdown') return
+        const bytes = Uint8Array.from(atob(data), char => char.charCodeAt(0))
+        void editor?.insertMedia([new File([bytes], 'dropped-media', { type: kind })])
+      })
       const failure = await listen<string>('document-error', ({ payload }) => { error = errorMessage(payload, preferences.language) })
-      if (disposed) [close, menu, drop, folderDrop, failure].forEach(fn => fn()); else cleanups.push(close, menu, drop, folderDrop, failure)
+      if (disposed) [close, menu, drop, folderDrop, mediaDrop, failure].forEach(fn => fn()); else cleanups.push(close, menu, drop, folderDrop, mediaDrop, failure)
     })()
-    return () => { disposed = true; void presenterHost?.stop(); cleanups.forEach(fn => fn()); media.removeEventListener('change', updateSystemTheme) }
+    return () => { clearInterval(diskTimer); window.removeEventListener('focus', diskFocus); disposed = true; void presenterHost?.stop(); cleanups.forEach(fn => fn()); media.removeEventListener('change', updateSystemTheme) }
   })
 </script>
 
-<svelte:window onpointerdown={(event) => { if (!(event.target as Element).closest('.preferences-anchor')) preferencesOpen = false; if (!(event.target as Element).closest('.export-anchor')) exportOpen = false }} onkeydown={keyboard} onbeforeunload={beforeUnload} onpagehide={() => { void presenterHost?.stop() }} onpointermove={resize} onpointerup={() => dragging = false} />
+<svelte:window onpointerdown={(event) => { if (!(event.target as Element).closest('.media-anchor')) mediaOpen = false; if (!(event.target as Element).closest('.preferences-anchor')) preferencesOpen = false; if (!(event.target as Element).closest('.export-anchor')) exportOpen = false }} onkeydown={keyboard} onbeforeunload={beforeUnload} onpagehide={() => { void presenterHost?.stop() }} onpointermove={resize} onpointerup={() => dragging = false} />
 
-<div class="app-shell" class:presenter-active={!!presenterSession} class:resizing={dragging} inert={presenterSetup || !!presenterSession || templatesOpen}>
+<div class="app-shell" class:focus-mode={focused} class:presenter-active={!!presenterSession} class:resizing={dragging} inert={presenterSetup || !!presenterSession || templatesOpen}>
   <header class="toolbar">
     <div class="brand" aria-label="Marpora">
       <Logo/>
@@ -342,8 +414,9 @@
       <button class="quiet-button" disabled={fileBusy || active.kind !== 'markdown'} onclick={() => save()} title="⌘ / Ctrl + S"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3h10l3 3v11H3V3h1ZM6 3v5h7V3M6 17v-6h8v6"/></svg>{fileBusy ? t('processing') : t('save')}</button>
       <button class="icon-button save-as" title={`${t('saveAs')} (⌘ / Ctrl + Shift + S)`} aria-label={t('saveAs')} disabled={fileBusy || active.kind !== 'markdown'} onclick={() => save(true)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9m-3-3 3 3 3-3M4 12v5h12v-5"/></svg></button>
     </div>
-    <div class="document-name" title={path || label}><span>{label}</span>{#if dirty}<span class="unsaved" aria-label={t('unsaved')}>{t('unsaved')}</span>{/if}</div>
+    <div class="toolbar-spacer"></div>
     <div class="toolbar-end">
+      <button class="quiet-button ai-button" onclick={() => aiOpen = true}>{t('workWithAI')}</button>
       <button type="button" class="quiet-button" bind:this={templatesButton} onclick={showTemplates} disabled={fileBusy || exporting}>{t('templates')}</button>
       <div class="preferences-anchor">
         <button class="icon-button" aria-label={t('preferences')} title={t('preferences')} aria-expanded={preferencesOpen} onclick={() => preferencesOpen = !preferencesOpen}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5h12M4 10h12M4 15h12"/><circle cx="7" cy="5" r="2"/><circle cx="13" cy="10" r="2"/><circle cx="8" cy="15" r="2"/></svg></button>
@@ -369,9 +442,15 @@
 
   {#if exported}<div class="notice" role="status"><span>{t('exported', { name: fileName(exported) })}</span>{#if desktop}<button onclick={previewExport}>{t('openExport')}</button>{/if}<button onclick={() => exported = null}>{t('close')}</button></div>{/if}
   <div class="content-shell">
-    {#if sidebar}<aside class="folder-sidebar" aria-label={t('folder')}><div class="pane-heading"><button class="quiet-button" disabled={fileBusy} onclick={chooseFolder}>{t('openFolder')}</button>{#if folder}<button class="icon-button" aria-label={t('refreshFolder')} onclick={() => folderRevision++}>↻</button>{/if}</div>{#if folder}<div class="folder-root" title={folder.path}>{folder.name}</div><div class="folder-scroll">{#key `${folder.path}-${folderRevision}`}<FolderTree root={folder.path} path={folder.path} activePath={path} language={preferences.language} onopen={openEntry}/>{/key}</div>{:else}<div class="folder-empty">{t('openFolder')}</div>{/if}</aside>{/if}
+    {#if sidebar}<aside class="folder-sidebar" aria-label={t('folder')}>
+      <div class="pane-heading"><button class="quiet-button" disabled={fileBusy} onclick={chooseFolder}>{t('openFolder')}</button>{#if folder}<button class="icon-button" aria-label={t('refreshFolder')} onclick={() => folderRevision++}>↻</button>{/if}</div>
+      {#if folder}<div class="workspace-root"><span class="folder-root" title={folder.path}>{folder.name}</span><button class="icon-button" aria-label={t('newWorkspaceFile')} title={t('newWorkspaceFile')} disabled={!desktop || fileBusy} onclick={() => creatingFile = true}>+</button></div><div class="folder-scroll"><FolderTree root={folder.path} path={folder.path} revision={folderRevision} activePath={path} language={preferences.language} onopen={openEntry}/></div>
+      {:else}<p class="folder-empty">{t('workspaceHint')}</p>{/if}
+      {#if recent.length}<div class="recent-workspaces"><h2>{t('recentWorkspaces')}</h2>{#each recent as item}<button class="quiet-button" title={item.path} disabled={fileBusy} onclick={() => reopen(item.path)}>{item.name}</button>{/each}</div>{/if}
+    </aside>{/if}
     <div class="document-area">
       <Tabs {tabs} {activeId} language={preferences.language} disabled={fileBusy} onactivate={activate} onclose={closeTab}/>
+      {#if external && external.id === activeId}<div class="notice" role="status"><span>{t('externalChanged')}</span><button onclick={() => external && loadDisk(external.document, external.id)}>{t('useDisk')}</button><button onclick={() => save(true)}>{t('savedCopy')}</button><button onclick={() => { if (external) ignoredDisk.set(external.id, external.document.text); external = null }}>{t('keepEditing')}</button></div>{/if}
       <div id="document-panel" class="document-panel" role="tabpanel" aria-label={label}>
       {#if active.kind === 'pdf' && active.data}<PdfPreview data={active.data} page={active.pdfPage} onpage={page => active.pdfPage = page} language={preferences.language}/>{:else}
   <div class="workspace" bind:this={workspace} class:editor-only={layout === 'editor'} class:preview-only={layout === 'preview' || active.kind !== 'markdown'} style:--split={`${split}%`}>
@@ -381,9 +460,9 @@
           <button class:active={editing === 'live'} aria-pressed={editing === 'live'} onclick={() => active.editing = 'live'}>{t('live')}</button>
           <button class:active={editing === 'source'} aria-pressed={editing === 'source'} title="⌘ / Ctrl + /" onclick={() => active.editing = 'source'}>{t('source')}</button>
         </div>
-        <div class="pane-tools"><button class:enabled={wrap} aria-pressed={wrap} onclick={() => wrap = !wrap} title={t('toggleWrap')}>{t('wrap')}</button><span class="file-extension">.md</span></div>
+        <div class="pane-tools"><div class="media-anchor"><button aria-expanded={mediaOpen} onclick={() => mediaOpen = !mediaOpen}>{t('insertMedia')}</button>{#if mediaOpen}<MediaPanel language={preferences.language} bind:options={mediaOptions} slides={currentMode === 'slides'} disabled={fileBusy} oninsert={files => { void editor?.insertMedia(files) }} onapply={() => { if (editor?.formatImage(mediaOptions, currentMode === 'slides')) mediaOpen = false; else error = t('selectImage') }}/>{/if}</div><button class:enabled={wrap} aria-pressed={wrap} onclick={() => wrap = !wrap} title={t('toggleWrap')}>{t('wrap')}</button><span class="file-extension">.md</span></div>
       </div>
-      <Editor bind:this={editor} documentId={active.id} {sessions} value={text} revision={0} {wrap} language={preferences.language} {editing} {path} onedit={(nextText) => active.text = nextText} oncursor={cursor} onscroll={(value) => progress = value}/>
+      <Editor bind:this={editor} documentId={active.id} {sessions} value={text} revision={active.revision} {wrap} language={preferences.language} {editing} {path} onmedia={addMedia} onerror={cause => error = errorMessage(cause, preferences.language)} onedit={(nextText) => active.text = nextText} oncursor={cursor} onscroll={(value) => progress = value}/>
     </section>
 
     <button class="splitter" aria-label={t('resize')} title={t('resizeHint')} onpointerdown={(event) => { dragging = true; event.currentTarget.setPointerCapture(event.pointerId) }} onkeydown={(event) => { if (event.key === 'ArrowLeft') split = Math.max(25, split - 2); if (event.key === 'ArrowRight') split = Math.min(75, split + 2) }}></button>
@@ -431,8 +510,8 @@
   </div>
   <footer class="statusbar">
     <div><span>{active.kind === 'markdown' ? t('characters', { count: characters.toLocaleString(preferences.language) }) : t('readOnly')}</span><span class="cursor-position" class:read-only={active.kind !== 'markdown'}>{t('cursor', { line, column })}</span></div>
-    <div class="statusbar-center">{currentMode === 'slides' ? t('slideCount', { count: slideCount }) : t('localWriting')}</div>
-    <div><button class:enabled={sync} aria-pressed={sync} onclick={() => sync = !sync} title={currentMode === 'slides' ? t('syncSlides') : t('syncScroll')}>{sync ? t('syncOn') : t('syncOff')}</button><span>UTF-8{bom ? ' BOM' : ''}</span><span>{lineEnding.toUpperCase()}</span></div>
+    <div class="statusbar-center">{diskNotice ? t('externalUpdated') : currentMode === 'slides' ? t('slideCount', { count: slideCount }) : t('localWriting')}</div>
+    <div><button aria-pressed={focused} onclick={() => focused = !focused}>{focused ? t('exitFocus') : t('focusMode')}</button><button class:enabled={sync} aria-pressed={sync} onclick={() => sync = !sync} title={currentMode === 'slides' ? t('syncSlides') : t('syncScroll')}>{sync ? t('syncOn') : t('syncOff')}</button><span>UTF-8{bom ? ' BOM' : ''}</span><span>{lineEnding.toUpperCase()}</span></div>
   </footer>
 </div>
 
@@ -440,3 +519,6 @@
 {#if presenterSession}<Presenter session={presenterSession} onshowaudience={() => presenterHost?.showAudience()} onaction={action => presenterHost?.action(action)}/>{/if}
 
 {#if templatesOpen}<TemplateLibrary language={preferences.language} packs={templatePacks} initialId={templateInitial} canApply={active.kind === 'markdown' && !!editor} oncreate={createTemplate} onapply={applyTemplate} onimport={importTemplate} onclose={closeTemplates}/>{/if}
+
+{#if creatingFile}<WorkspaceCreate language={preferences.language} oncreate={createFile} onclose={() => creatingFile = false}/>{/if}
+{#if aiOpen}<AiHelp language={preferences.language} workspace={folder?.path || null} onclose={() => aiOpen = false}/>{/if}

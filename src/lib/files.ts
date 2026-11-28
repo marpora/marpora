@@ -81,14 +81,14 @@ export async function loadTheme(language: Language = 'en'): Promise<string | nul
 
 export async function resolveImages(frame: HTMLIFrameElement, path: string | null, language: Language = 'en'): Promise<void> {
   if (!path) return
-  const images = Array.from(frame.contentDocument?.querySelectorAll('img, image') || [])
+  const images = Array.from(frame.contentDocument?.querySelectorAll('img, image, video, audio, source') || [])
   await Promise.all(images.map(async (image) => {
-    const attribute = image.tagName.toLowerCase() === 'img' ? 'src' : image.hasAttribute('href') ? 'href' : 'xlink:href'
+    const attribute = image.tagName.toLowerCase() !== 'image' ? 'src' : image.hasAttribute('href') ? 'href' : 'xlink:href'
     const src = image.getAttribute(attribute)
     if (!src || /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(src)) return
     try {
       const data = await resource(path, src)
-      if (image.isConnected) image.setAttribute(attribute, data)
+      if (image.isConnected) { image.setAttribute(attribute, data); if (image instanceof HTMLMediaElement) image.load() }
     } catch { image.setAttribute('aria-label', `[${translator(language)('imageFailed')}] ${image.getAttribute('alt') || src}`) }
   }))
 }

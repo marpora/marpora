@@ -11,3 +11,5 @@ public/pdfjs/
 tmp/
 output/
 dist-catalog/
+website/.cloudflare/
+website/node_modules/

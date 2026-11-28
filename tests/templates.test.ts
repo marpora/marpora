@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { version as appVersion } from '../package.json'
 import { builtins } from '../src/lib/template-library'
 import { applyTheme, themeName, validatePack } from '../src/lib/theme-pack'
 import { renderPreview } from '../src/lib/render'
@@ -36,7 +37,9 @@ test('new fields insert without serializing and complex or malformed YAML is nev
 test('pack import rejects executable metadata, incompatible versions and external resources', () => {
   const pack = builtins[0]
   for (const change of [{ schemaVersion: 2 }, { theme: 'wrong' }, { scripts: ['bad.js'] }, { engine: 'custom' }, { css: pack.css + '\n@import "https://example.com/theme.css";' }, { css: pack.css + '\nsection{background:url(../file.png)}' }, { starter: pack.starter + '\n<script>bad()</script>' }, { starter: pack.starter + '\n![image][asset]\n\n[asset]: https://example.com/image.png' }, { starter: pack.starter + '\n<img src=https://example.com/image.png>' }]) expect(() => validatePack({ ...pack, ...change })).toThrow()
-  expect(() => validatePack({ ...pack, minAppVersion: '0.5.0' })).toThrow('MAR_PORA:themePackNewer')
+  expect(validatePack({ ...pack, minAppVersion: appVersion }).minAppVersion).toBe(appVersion)
+  const futureVersion = `${Number(appVersion.split('.')[0]) + 1}.0.0`
+  expect(() => validatePack({ ...pack, minAppVersion: futureVersion })).toThrow('MAR_PORA:themePackNewer')
   expect(themeName('/* metadata */\n/* @theme creator-new */')).toBe('creator-new')
 })
 

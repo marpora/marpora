@@ -1,7 +1,7 @@
 {
   "name": "marpora",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "scripts": {
     "predev": "node scripts/sync-pdf-assets.mjs",
@@ -18,7 +18,9 @@
     "test:interaction": "playwright test --config playwright.interaction.config.ts",
     "test:release": "node --test tests/release.test.mjs",
     "templates:catalog": "node scripts/build-template-catalog.mjs",
-    "templates:previews": "node scripts/capture-templates.mjs"
+    "templates:previews": "node scripts/capture-templates.mjs",
+    "cli": "node scripts/marpora.mjs",
+    "test:cli": "node --test tests/cli.test.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.8.1",

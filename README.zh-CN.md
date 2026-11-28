@@ -6,6 +6,12 @@
 
 ![文件夹与多标签](docs/screenshots/marpora-workspace.png)
 
+## v0.5.0 新功能
+
+v0.5.0 新增紧凑工具栏与专注模式、最近工作区和新建文件、本地 AI CLI 与冲突检查刷新，以及图片粘贴/拖入、Marp 图片排版、动图与原生视频嵌入。macOS 安装包见 [v0.5.0 发布页](https://github.com/marpora/marpora/releases/tag/v0.5.0)。CLI 从源码目录运行。
+
+详见 [AI 协作与 CLI](docs/ai-workflow.md)、[媒体指南](docs/media.md)、[产品方向](docs/product-direction.md) 和 [中英文官网部署](website/README.md)。
+
 ## 当前功能
 
 - 原位编辑：标题、强调、链接、列表与引用即时排版；表格、代码、图片点击后编辑原始源码。可随时切换源码，保留选区与撤销记录。

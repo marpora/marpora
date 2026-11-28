@@ -61,6 +61,6 @@
 <div class="audience-shell" data-testid="audience" data-slide={snapshot?.position.slide} data-step={snapshot?.position.step} data-revision={snapshot?.position.revision}>
   {#if error}<div class="audience-message" role="alert">{error}</div>
   {:else if ended}<div class="audience-message">{t('presentationEnded')}</div>
-  {:else if snapshot}<div class="audience-slide" style:--deck-ratio={snapshot.deck.aspectRatio}><SlideSurface deck={snapshot.deck} slide={snapshot.position.slide} step={snapshot.position.step} title={t('audienceSlide')} onready={() => markReady()}/></div>
+  {:else if snapshot}<div class="audience-slide" style:--deck-ratio={snapshot.deck.aspectRatio}><SlideSurface deck={snapshot.deck} slide={snapshot.position.slide} step={snapshot.position.step} title={t('audienceSlide')} interactive={true} onkey={keyboard} onready={() => markReady()}/></div>
   {:else}<div class="audience-message" role="status">{t('preparingPresentation')}</div>{/if}
 </div>

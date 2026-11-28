@@ -34,7 +34,7 @@
   $effect(() => {
     void ready
     if (frame) {
-      if (mode === 'slides') frame.tabIndex = -1
+      if (mode === 'slides' && !result.html.includes('<video')) frame.tabIndex = -1
       else frame.removeAttribute('tabindex')
     }
     const root = frame?.contentDocument?.documentElement
@@ -47,6 +47,7 @@
     const slides = root.querySelectorAll('#preview > div > svg')
     slides.forEach((el, i) => {
       el.classList.toggle('current', i === slide)
+      if (i !== slide) el.querySelectorAll('video,audio').forEach(media => (media as HTMLMediaElement).pause())
       el.querySelectorAll('[data-marpit-fragment]').forEach((fragment) => {
         fragment.classList.toggle('unrevealed', Number(fragment.getAttribute('data-marpit-fragment')) > step)
       })
@@ -97,6 +98,6 @@
     <div class="empty-preview"><h2>{t('emptySlides')}</h2><p>{t('emptySlidesHint')}</p></div>
   {:else}
     <!-- Scripts stay disabled; same-origin access is only for navigation and scaling. -->
-    <iframe bind:this={frame} title={mode === 'slides' ? t('slidePreview') : t('documentPreview')} sandbox="allow-same-origin" srcdoc={doc} onload={loaded} class:slide-frame={mode === 'slides'} style:--slide-ratio={result.aspectRatio || 16 / 9}></iframe>
+    <iframe bind:this={frame} title={mode === 'slides' ? t('slidePreview') : t('documentPreview')} sandbox="allow-same-origin" srcdoc={doc} onload={loaded} class:interactive-media={result.html.includes('<video')} class:slide-frame={mode === 'slides'} style:--slide-ratio={result.aspectRatio || 16 / 9}></iframe>
   {/if}
 </div>
