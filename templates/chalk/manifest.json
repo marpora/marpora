@@ -9,7 +9,14 @@
   "category": "teaching",
   "description": {
     "en": "A clear rhythm for teaching and understanding.",
-    "zh": "用清晰的目标、例题和提问组织一堂好课。"
+    "zh": "用清晰的目标、例题和提问组织一堂好课。",
+    "zh-TW": "用清晰的目標、例題與提問組織一堂好課。",
+    "ja": "教えることと理解するための明快なリズム。",
+    "de": "Ein klarer Rhythmus für Lehre und Verständnis.",
+    "ko": "가르침과 이해를 위한 명쾌한 리듬.",
+    "fr": "Un rythme clair pour enseigner et comprendre.",
+    "es": "Un ritmo claro para enseñar y comprender.",
+    "pt": "Um ritmo claro para ensinar e compreender."
   },
   "author": "Marpora",
   "license": "MIT",

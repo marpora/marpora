@@ -102,7 +102,7 @@ fn validate(snapshot: &Snapshot) -> Result<(), String> {
             .chars()
             .all(|c| c.is_ascii_hexdigit() || c == '-')
         || snapshot.title.len() > 4096
-        || !["en", "zh"].contains(&snapshot.language.as_str())
+        || !["en", "zh", "zh-TW", "ja", "de", "ko", "fr", "es", "pt"].contains(&snapshot.language.as_str())
         || count == 0
         || count > 1000
         || snapshot.deck.titles.len() != count
@@ -187,16 +187,23 @@ pub async fn presentation_open(
         });
     }
     let result = (|| -> Result<(), String> {
-        let title = if state
+        let lang = state
             .0
             .lock()
             .map_err(|e| e.to_string())?
             .as_ref()
-            .is_some_and(|s| s.snapshot.language == "zh")
-        {
-            "Marpora — 观众"
-        } else {
-            "Marpora — Audience"
+            .map(|s| s.snapshot.language.clone())
+            .unwrap_or_default();
+        let title = match lang.as_str() {
+            "zh" => "Marpora — 观众",
+            "zh-TW" => "Marpora — 觀眾",
+            "ja" => "Marpora — 聴衆",
+            "de" => "Marpora — Publikum",
+            "ko" => "Marpora — 청중",
+            "fr" => "Marpora — Public",
+            "es" => "Marpora — Audiencia",
+            "pt" => "Marpora — Público",
+            _ => "Marpora — Audience",
         };
         let viewer =
             WebviewWindowBuilder::new(&app, label(&id), WebviewUrl::App("index.html".into()))

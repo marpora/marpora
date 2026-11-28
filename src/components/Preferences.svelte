@@ -1,6 +1,6 @@
 <script lang="ts">
   import { desktop } from '../lib/files'
-  import { translator } from '../lib/i18n'
+  import { languageList, translator } from '../lib/i18n'
   import type { Preferences } from '../lib/preferences'
   let { value, onchange, onclose, onupdates }: { value: Preferences; onchange: (value: Preferences) => void; onclose: () => void; onupdates: () => void } = $props()
   const t = $derived(translator(value.language))
@@ -11,7 +11,7 @@
   <div class="preferences-heading"><strong>{t('preferences')}</strong><button class="icon-button" onclick={onclose} aria-label={t('close')}>×</button></div>
   <label for="language">{t('language')}</label>
   <select id="language" value={value.language} onchange={(event) => onchange({ ...value, language: event.currentTarget.value as Preferences['language'] })}>
-    <option value="en">English</option><option value="zh">简体中文</option>
+    {#each languageList as item}<option value={item.code}>{item.label}</option>{/each}
   </select>
   <label for="appearance">{t('appearance')}</label>
   <select id="appearance" value={value.appearance} onchange={(event) => onchange({ ...value, appearance: event.currentTarget.value as Preferences['appearance'] })}>

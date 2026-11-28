@@ -2,12 +2,17 @@ import MarkdownIt from 'markdown-it'
 import type Token from 'markdown-it/lib/token.mjs'
 import { version as appVersion } from '../../package.json'
 import { isMap, isScalar, parseDocument } from 'yaml'
+import { isLanguage, type Language } from './i18n'
 export type ThemeCategory = 'showcase' | 'teaching' | 'academic' | 'business' | 'custom'
+export type LocalizedText = { en: string; zh: string } & Partial<Record<Language, string>>
 export interface ThemeManifest {
-  schemaVersion: 1; id: string; version: string; name: { en: string; zh: string }; category: ThemeCategory
-  description: { en: string; zh: string }; author: string; license: string; theme: string; layouts: string[]; minAppVersion: string
+  schemaVersion: 1; id: string; version: string; name: LocalizedText; category: ThemeCategory
+  description: LocalizedText; author: string; license: string; theme: string; layouts: string[]; minAppVersion: string
 }
 export interface ThemePack extends ThemeManifest { css: string; starter: string }
+export function localizedText(text: LocalizedText, language: Language): string {
+  return text[language] || text.en
+}
 const categories = ['showcase', 'teaching', 'academic', 'business', 'custom']
 export const reservedThemes = new Set(['default', 'gaia', 'uncover', 'uic-cs', 'marpora-orbit', 'marpora-chalk', 'marpora-thesis', 'marpora-brief'])
 export function themeName(css: string): string | null { return css.match(/\/\*[\s\S]*?@theme\s+([a-zA-Z0-9_-]+)(?=\s|\*\/)[\s\S]*?\*\//)?.[1] || null }
@@ -16,7 +21,12 @@ export function validatePack(value: unknown): ThemePack {
   if (!value || typeof value !== 'object') return fail()
   const v = value as Record<string, unknown>
   const string = (key: string, max: number) => typeof v[key] === 'string' && (v[key] as string).length > 0 && (v[key] as string).length <= max
-  const localized = (value: unknown) => !!value && typeof value === 'object' && ['en', 'zh'].every(key => typeof (value as Record<string, unknown>)[key] === 'string' && ((value as Record<string, string>)[key].length <= 400))
+  const localized = (value: unknown) => {
+    if (!value || typeof value !== 'object') return false
+    const record = value as Record<string, unknown>
+    return ['en', 'zh'].every(key => typeof record[key] === 'string' && record[key].length <= 400)
+      && Object.entries(record).every(([key, text]) => !isLanguage(key) || (typeof text === 'string' && text.length <= 400))
+  }
   if (v.schemaVersion !== 1 || !string('id', 130) || !/^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*$/.test(v.id as string) || !string('version', 40) || !/^\d+\.\d+\.\d+$/.test(v.version as string) || !localized(v.name) || !localized(v.description) || !categories.includes(String(v.category)) || !string('author', 120) || !string('license', 120) || !string('theme', 80) || !/^[a-zA-Z0-9_-]+$/.test(v.theme as string) || !string('css', 1024 * 1024) || !string('starter', 256 * 1024) || !Array.isArray(v.layouts) || v.layouts.length > 30 || !v.layouts.every(layout => typeof layout === 'string' && /^[a-z0-9_-]{1,40}$/.test(layout)) || !string('minAppVersion', 40) || !/^\d+\.\d+\.\d+$/.test(v.minAppVersion as string) || themeName(v.css as string) !== v.theme) return fail()
   // Packs are portable data. Remote CSS, scripts, embedded documents and external
   // assets are not part of the package format; there is no engine/plugin loader.

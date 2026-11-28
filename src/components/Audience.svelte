@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import { invoke } from '@tauri-apps/api/core'
   import { desktop } from '../lib/files'
-  import { translator, errorMessage } from '../lib/i18n'
+  import { translator, errorMessage, htmlLang } from '../lib/i18n'
   import { keyAction, type AudienceSnapshot, type SlidePosition, type PresentationAction } from '../lib/presentation'
   import SlideSurface from './SlideSurface.svelte'
   let { id }: { id: string } = $props()
@@ -21,7 +21,7 @@
     const current = snapshot?.position || pending
     snapshot = { ...next, position: current && current.revision > next.position.revision ? current : next.position }
     document.title = `${next.title} — ${translator(next.language)('audience')}`
-    document.documentElement.lang = next.language
+    document.documentElement.lang = htmlLang(next.language)
   }
   function action(command: PresentationAction) {
     if (desktop) void invoke('presentation_action', { id, action: command }).catch(cause => error = errorMessage(cause, snapshot?.language || 'en'))

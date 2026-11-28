@@ -7,7 +7,7 @@
   import { HighlightStyle, syntaxHighlighting, indentOnInput, bracketMatching } from '@codemirror/language'
   import { tags } from '@lezer/highlight'
   import { searchKeymap, highlightSelectionMatches } from '@codemirror/search'
-  import { translator, searchPhrases, type Language } from '../lib/i18n'
+  import { translator, searchPhrasesFor, type Language } from '../lib/i18n'
   import { EditorSessions } from '../lib/workspace'
   import { isMedia, mediaMarkdown, type MediaOptions } from '../lib/media'
   import { livePreview, liveFocus } from '../lib/live-preview'
@@ -40,7 +40,7 @@
   ])
   function localized() {
     const t = translator(language)
-    return [placeholder(t('placeholder')), EditorState.phrases.of(language === 'zh' ? searchPhrases : {}), EditorView.contentAttributes.of({ 'aria-label': t('editor'), spellcheck: 'false', autocapitalize: 'off' })]
+    return [placeholder(t('placeholder')), EditorState.phrases.of(searchPhrasesFor(language)), EditorView.contentAttributes.of({ 'aria-label': t('editor'), spellcheck: 'false', autocapitalize: 'off' })]
   }
 
   export function replaceSource(next: string, event = 'input.theme'): boolean {

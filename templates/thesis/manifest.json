@@ -9,7 +9,14 @@
   "category": "academic",
   "description": {
     "en": "Give your question and evidence equal weight.",
-    "zh": "让研究问题、方法、证据和不确定性各得其所。"
+    "zh": "让研究问题、方法、证据和不确定性各得其所。",
+    "zh-TW": "讓研究問題、方法、證據與不確定性各得其所。",
+    "ja": "問いと根拠に等しい重みを与える構成。",
+    "de": "Geben Sie Fragestellung und Belegen gleiches Gewicht.",
+    "ko": "질문과 근거에 동등한 무게를 두세요.",
+    "fr": "Donnez le même poids à votre question et à vos preuves.",
+    "es": "Da el mismo peso a tu pregunta y a la evidencia.",
+    "pt": "Dê o mesmo peso à sua pergunta e às evidências."
   },
   "author": "Marpora",
   "license": "MIT",

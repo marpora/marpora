@@ -2,7 +2,7 @@
   import { onMount, untrack } from 'svelte'
   import { translator, errorMessage, type Language } from '../lib/i18n'
   import { builtins, coverFor, isBuiltin } from '../lib/template-library'
-  import type { ThemeCategory, ThemePack } from '../lib/theme-pack'
+  import { localizedText, type ThemeCategory, type ThemePack } from '../lib/theme-pack'
   import { renderPreview } from '../lib/render'
   import { preparePresentation, type AudienceDeck } from '../lib/presentation'
   import { saveThemePack } from '../lib/files'
@@ -14,7 +14,7 @@
   let deck = $state<AudienceDeck | null>(null), slide = $state(0), loading = $state(true), working = $state(false), error = $state(''), notice = $state('')
   let dialog = $state<HTMLDivElement>(), generation = 0
   const selected = $derived(packs.find(pack => pack.id === selectedId) || packs[0])
-  const visible = $derived(packs.filter(pack => (!category || pack.category === category) && `${pack.name.en} ${pack.name.zh} ${pack.description.en} ${pack.description.zh} ${pack.author}`.toLowerCase().includes(query.toLowerCase())))
+  const visible = $derived(packs.filter(pack => (!category || pack.category === category) && `${Object.values(pack.name).join(' ')} ${Object.values(pack.description).join(' ')} ${pack.author}`.toLowerCase().includes(query.toLowerCase())))
   onMount(() => { dialog?.querySelector<HTMLButtonElement>('button')?.focus() })
   $effect(() => {
     const pack = selected, lang = language, next = ++generation
@@ -25,7 +25,7 @@
   async function importFile() {
     if (working) return
     working = true; error = ''; notice = ''
-    try { const pack = await onimport(); if (pack) { selectedId = pack.id; category = ''; query = ''; notice = t('themePackImported', { name: pack.name[language] }) } }
+    try { const pack = await onimport(); if (pack) { selectedId = pack.id; category = ''; query = ''; notice = t('themePackImported', { name: localizedText(pack.name, language) }) } }
     catch (cause) { error = errorMessage(cause, language) }
     finally { working = false }
   }
@@ -50,12 +50,12 @@
     {#if error}<div class="template-notice template-error" role="alert">{error}</div>{:else if notice}<div class="template-notice" role="status">{notice}</div>{/if}
     <div class="template-library-body">
       <aside class="template-browser" aria-label={t('templates')}><div class="template-filters"><label for="template-search">{t('templateSearch')}</label><input id="template-search" type="search" bind:value={query} autocomplete="off"/><label class="visually-hidden" for="template-category">{t('templateCategory')}</label><select id="template-category" bind:value={category}><option value="">{t('allTemplates')}</option>{#each categories as item}<option value={item}>{t(item)}</option>{/each}</select></div>
-        <div class="template-list">{#each visible as pack}<button type="button" class="template-choice" class:current={pack.id === selected.id} aria-pressed={pack.id === selected.id} aria-label={pack.name[language]} onclick={() => selectedId = pack.id}>
-          {#if coverFor(pack)}<img src={coverFor(pack)} alt="" width="640" height="360"/>{:else}<div class="template-cover-placeholder" aria-hidden="true"><span>{pack.name[language]}</span><span>{t(pack.category)}</span></div>{/if}
-          <span class="template-choice-title">{pack.name[language]}<span>{t(pack.category)}</span></span>
+        <div class="template-list">{#each visible as pack}<button type="button" class="template-choice" class:current={pack.id === selected.id} aria-pressed={pack.id === selected.id} aria-label={localizedText(pack.name, language)} onclick={() => selectedId = pack.id}>
+          {#if coverFor(pack)}<img src={coverFor(pack)} alt="" width="640" height="360"/>{:else}<div class="template-cover-placeholder" aria-hidden="true"><span>{localizedText(pack.name, language)}</span><span>{t(pack.category)}</span></div>{/if}
+          <span class="template-choice-title">{localizedText(pack.name, language)}<span>{t(pack.category)}</span></span>
         </button>{:else}<p class="template-empty">{t('noTemplates')}</p>{/each}</div>
       </aside>
-      <section class="template-detail" aria-labelledby="template-name"><div class="template-detail-heading"><div><h3 id="template-name">{selected.name[language]}</h3><p>{selected.description[language]}</p></div><span>{isBuiltin(selected) ? t('templateOffline') : selected.author}</span></div>
+      <section class="template-detail" aria-labelledby="template-name"><div class="template-detail-heading"><div><h3 id="template-name">{localizedText(selected.name, language)}</h3><p>{localizedText(selected.description, language)}</p></div><span>{isBuiltin(selected) ? t('templateOffline') : selected.author}</span></div>
         <div class="template-stage" data-testid="template-stage">{#if loading}<div class="template-loading" role="status">{t('rendering')}</div>{:else if deck}<SlideSurface {deck} {slide} title={t('templatePreview')}/>{/if}</div>
         <div class="template-pagination"><button type="button" aria-label={t('previousSlide')} disabled={!deck || slide === 0} onclick={() => slide--}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg></button><span data-testid="template-counter">{deck ? slide + 1 : 0} / {deck?.titles.length || 0}</span><span class="template-page-title">{deck?.titles[slide] || ''}</span><button type="button" aria-label={t('nextSlide')} disabled={!deck || slide >= deck.titles.length - 1} onclick={() => slide++}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button></div>
         <dl class="template-metadata"><div><dt>{t('templateVersion')}</dt><dd>{selected.version}</dd></div><div><dt>{t('templateAuthor')}</dt><dd>{selected.author}</dd></div><div><dt>{t('templateLicense')}</dt><dd>{selected.license}</dd></div></dl>

@@ -9,7 +9,14 @@
   "category": "business",
   "description": {
     "en": "Make the decision easy to see.",
-    "zh": "用简洁的比较、行动计划和风险说明推动决策。"
+    "zh": "用简洁的比较、行动计划和风险说明推动决策。",
+    "zh-TW": "用簡潔的比較、行動計畫與風險說明推動決策。",
+    "ja": "意思決定をひと目でわかる形に。",
+    "de": "Machen Sie die Entscheidung leicht erkennbar.",
+    "ko": "결정을 한눈에 파악할 수 있게 만듭니다.",
+    "fr": "Rendez la décision facile à voir.",
+    "es": "Haz que la decisión sea fácil de ver.",
+    "pt": "Torne a decisão fácil de visualizar."
   },
   "author": "Marpora",
   "license": "MIT",

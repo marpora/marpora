@@ -1,4 +1,4 @@
-import type { Language } from './i18n'
+import { isLanguage, type Language } from './i18n'
 
 export type Appearance = 'system' | 'light' | 'dark'
 export type Accent = 'system' | 'blue' | 'teal' | 'rose' | 'amber'
@@ -11,7 +11,7 @@ export function loadPreferences(): Preferences {
     const saved = JSON.parse(localStorage.getItem(preferencesKey) || 'null')
     return {
       autoUpdates: saved?.autoUpdates !== false,
-      language: saved?.language === 'zh' ? 'zh' : 'en',
+      language: isLanguage(saved?.language) ? saved.language : 'en',
       appearance: ['system', 'light', 'dark'].includes(saved?.appearance) ? saved.appearance : 'system',
       accent: ['system', 'blue', 'teal', 'rose', 'amber'].includes(saved?.accent) ? saved.accent : 'system',
     }

@@ -21,7 +21,7 @@
   import FolderTree from './components/FolderTree.svelte'
   import Tabs from './components/Tabs.svelte'
   import PreferencesPanel from './components/Preferences.svelte'
-  import { translator, errorMessage } from './lib/i18n'
+  import { translator, errorMessage, htmlLang } from './lib/i18n'
   import { loadPreferences, preferencesKey, resolveAppearance } from './lib/preferences'
   import { characterCount, effectiveMode, fileName, slideStarts } from './lib/document'
   import { desktop, loadTheme, openDocument, saveDocument, type OpenDocument } from './lib/files'
@@ -29,7 +29,7 @@
   import { newTab, tabForDocument, isDirty, EditorSessions, serializeDrafts, restoreDrafts, draftKey, type WorkspaceTab, type Folder } from './lib/workspace'
   import { renderPreview, importHtml, type RenderedPreview } from './lib/render'
   import { standaloneHtml, writeExport } from './lib/export'
-  import { welcome, welcomeEnglish } from './lib/samples'
+  import { welcomeFor } from './lib/samples'
 
   const initialPreferences = loadPreferences()
   if (online) initialPreferences.language = onlineLanguage(initialPreferences.language)
@@ -44,7 +44,7 @@
   let systemDark = $state(window.matchMedia('(prefers-color-scheme: dark)').matches)
   const t = $derived(translator(preferences.language))
   const scheme = $derived(resolveAppearance(preferences.appearance, systemDark))
-  const initialTab = newTab(online ? onlineStarter(initialPreferences.language) : initialPreferences.language === 'zh' ? welcome : welcomeEnglish, online ? 'My slides.md' : translator(initialPreferences.language)('welcomeName'))
+  const initialTab = newTab(online ? onlineStarter(initialPreferences.language) : welcomeFor(initialPreferences.language), online ? 'My slides.md' : translator(initialPreferences.language)('welcomeName'))
   if (online && innerWidth < 700) initialTab.layout = 'editor'
   let tabs = $state<WorkspaceTab[]>([initialTab])
   let activeId = $state(initialTab.id)
@@ -104,7 +104,7 @@
     return () => clearTimeout(timer)
   })
   $effect(() => {
-    document.documentElement.lang = preferences.language === 'zh' ? 'zh-CN' : 'en'
+    document.documentElement.lang = htmlLang(preferences.language)
     document.documentElement.dataset.theme = scheme; document.documentElement.dataset.accent = preferences.accent
     try { localStorage.setItem(preferencesKey, JSON.stringify(preferences)) } catch { /* Optional storage. */ }
   })

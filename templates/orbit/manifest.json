@@ -9,7 +9,14 @@
   "category": "showcase",
   "description": {
     "en": "A cinematic stage for a big idea.",
-    "zh": "用大胆留白、巨幅文字和明暗切换呈现重要想法。"
+    "zh": "用大胆留白、巨幅文字和明暗切换呈现重要想法。",
+    "zh-TW": "用大膽留白、巨幅文字與明暗切換呈現重要想法。",
+    "ja": "大きなアイデアのためのシネマティックな舞台。",
+    "de": "Eine cineastische Bühne für eine große Idee.",
+    "ko": "큰 아이디어를 위한 시네마틱한 무대.",
+    "fr": "Une scène cinématique pour une grande idée.",
+    "es": "Un escenario cinematográfico para una gran idea.",
+    "pt": "Um palco cinematográfico para uma grande ideia."
   },
   "author": "Marpora",
   "license": "MIT",

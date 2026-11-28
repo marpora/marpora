@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict'
 import { releasePlatforms } from '../../scripts/platforms.mjs'
+import { locales } from '../content.mjs'
 import { readFile, stat } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 const { version } = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'))
 const root = fileURLToPath(new URL('../dist/', import.meta.url))
-for (const [path, language] of [['index.html', 'en'], ['zh/index.html', 'zh-CN']]) {
+for (const loc of locales) {
+  const path = loc.path === '/' ? 'index.html' : `${loc.path.slice(1)}index.html`
   const html = await readFile(join(root, path), 'utf8')
-  assert.ok(html.includes(`<html lang="${language}">`))
-  assert.ok(html.includes('rel="canonical"')); assert.ok(html.includes('hreflang="x-default"'))
-  assert.equal((html.match(/<h1>/g) || []).length, 1)
+  assert.ok(html.includes(`<html lang="${loc.lang}">`), `${path} lang`)
+  assert.ok(html.includes(`href="https://marpora.com${loc.path}"`), `${path} canonical`)
+  assert.ok(html.includes('hreflang="x-default"'), `${path} x-default`)
+  for (const alt of locales) assert.ok(html.includes(`hreflang="${alt.lang}"`), `${path} hreflang ${alt.lang}`)
+  assert.equal((html.match(/<h1>/g) || []).length, 1, `${path} h1`)
   for (const match of html.matchAll(/(?:src|href)="(\/[^"#]*)"/g)) {
     const item = join(root, match[1].split('?')[0]); assert.ok((await stat(item)).isFile() || (await stat(item)).isDirectory(), match[1])
   }
@@ -18,7 +22,7 @@ for (const [path, language] of [['index.html', 'en'], ['zh/index.html', 'zh-CN']
   assert.ok(!html.includes('in development') && !html.includes('正在开发中'))
   assert.ok(!html.includes('https://fonts.')); assert.ok(!html.includes('gtag'))
 }
-console.log('Both languages, metadata, local assets and navigation targets checked.')
+console.log(`All ${locales.length} languages, metadata, local assets and navigation targets checked.`)
 
 const app = await readFile(join(root, 'app/index.html'), 'utf8')
 for (const match of app.matchAll(/(?:src|href)="(\/app\/[^"?]*)"/g)) assert.ok((await stat(join(root,match[1]))).isFile(),match[1])
