@@ -1,7 +1,7 @@
 <script lang="ts">
   import { translator } from '../lib/i18n'
   import type { Preferences } from '../lib/preferences'
-  let { value, onchange, onclose }: { value: Preferences; onchange: (value: Preferences) => void; onclose: () => void } = $props()
+  let { value, onchange, onclose, onupdates }: { value: Preferences; onchange: (value: Preferences) => void; onclose: () => void; onupdates: () => void } = $props()
   const t = $derived(translator(value.language))
   const colors = ['system', 'blue', 'teal', 'rose', 'amber'] as const
 </script>
@@ -20,5 +20,7 @@
   <select id="accent" value={value.accent} onchange={(event) => onchange({ ...value, accent: event.currentTarget.value as Preferences['accent'] })}>
     {#each colors as color}<option value={color}>{t(color)}</option>{/each}
   </select>
+  <label for="auto-updates">{t('autoUpdates')}</label><input id="auto-updates" type="checkbox" checked={value.autoUpdates} onchange={event => onchange({ ...value, autoUpdates: event.currentTarget.checked })}/>
+  <button class="quiet-button updates-preference" onclick={onupdates}>{t('checkUpdates')}</button>
   <p>{t('preferencesHint')}</p>
 </div>

@@ -15,6 +15,7 @@ use tauri_plugin_dialog::DialogExt;
 mod assets;
 mod export;
 mod presenter;
+mod updates;
 mod workspace;
 
 const MAX_DOCUMENT: u64 = 16 * 1024 * 1024;
@@ -443,10 +444,16 @@ fn set_language(app: tauri::AppHandle, language: String) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .manage(Documents::default())
+        .manage(updates::Updates::default())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(presenter::Presentation::default())
         .manage(workspace::Folders::default())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            updates::updater_status,
+            updates::check_update,
+            updates::download_update,
+            updates::install_update,
             assets::save_asset,
             workspace::recent_folders,
             workspace::reopen_folder,

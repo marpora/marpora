@@ -113,3 +113,7 @@ The project has no telemetry or cloud sync. Referenced remote images and theme r
 The application and product website source stay in **[marpora/marpora](https://github.com/marpora/marpora)**. The static bilingual site lives in `website/` and targets Cloudflare Workers Static Assets at [marpora.com](https://marpora.com). A separate `marpora/themes` repository remains a possible future destination. See the [repository plan](docs/github/repository-plan.md).
 
 Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Marpora is available under the [MIT license](LICENSE). It is an independent project and is not affiliated with Typora or the Marp team.
+
+## Desktop updates
+
+Download macOS (Apple Silicon / Intel), Windows x64 or Linux AppImage from [GitHub Releases](https://github.com/marpora/marpora/releases/latest). Since v0.6.0, installed releases check for signed updates automatically; choose **Preferences → Check for updates** to check manually. Review, download, then save all documents and install. See [update and release details](docs/updates.md). Older versions require a one-time manual installation.

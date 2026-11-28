@@ -1,0 +1,62 @@
+[
+  {
+    "id": "darwin-aarch64",
+    "runner": "macos-latest",
+    "target": "aarch64-apple-darwin",
+    "bundles": "app,dmg",
+    "label": {
+      "en": "Mac Apple Silicon",
+      "zh": "Mac Apple Silicon"
+    },
+    "installer": "Marpora_{version}_aarch64.dmg",
+    "updater": "Marpora_{version}_aarch64.app.tar.gz",
+    "updaterSource": "macos/Marpora.app.tar.gz",
+    "kind": "dmg",
+    "smoke": "macos"
+  },
+  {
+    "id": "darwin-x86_64",
+    "runner": "macos-15-intel",
+    "target": "x86_64-apple-darwin",
+    "bundles": "app,dmg",
+    "label": {
+      "en": "Mac Intel",
+      "zh": "Mac Intel"
+    },
+    "installer": "Marpora_{version}_x64.dmg",
+    "updater": "Marpora_{version}_x64.app.tar.gz",
+    "updaterSource": "macos/Marpora.app.tar.gz",
+    "kind": "dmg",
+    "smoke": "macos"
+  },
+  {
+    "id": "windows-x86_64",
+    "runner": "windows-latest",
+    "target": "x86_64-pc-windows-msvc",
+    "bundles": "nsis",
+    "label": {
+      "en": "Windows x64",
+      "zh": "Windows x64"
+    },
+    "installer": "Marpora_{version}_x64-setup.exe",
+    "updater": "Marpora_{version}_x64-setup.exe",
+    "updaterSource": "nsis/Marpora_{version}_x64-setup.exe",
+    "kind": "exe",
+    "smoke": "windows"
+  },
+  {
+    "id": "linux-x86_64",
+    "runner": "ubuntu-22.04",
+    "target": "x86_64-unknown-linux-gnu",
+    "bundles": "appimage",
+    "label": {
+      "en": "Linux AppImage",
+      "zh": "Linux AppImage"
+    },
+    "installer": "Marpora_{version}_amd64.AppImage",
+    "updater": "Marpora_{version}_amd64.AppImage",
+    "updaterSource": "appimage/Marpora_{version}_amd64.AppImage",
+    "kind": "appimage",
+    "smoke": "linux"
+  }
+]

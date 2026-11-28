@@ -24,8 +24,10 @@ test('agent creates, reads, updates and checks a deck without overwriting concur
     const latest = run(root, ['read', 'deck.md']).data
     assert.equal(run(root, ['write', 'deck.md', '--stdin', '--expected', latest.sha256], deck).status, 0)
     assert.equal(run(root, ['write', '../escaped.md', '--stdin'], deck).status, 1)
-    await symlink(join(root, 'deck.md'), join(root, 'link.md'))
-    assert.equal(run(root, ['read', 'link.md']).status, 1)
+    try {
+      await symlink(join(root, 'deck.md'), join(root, 'link.md'))
+      assert.equal(run(root, ['read', 'link.md']).status, 1)
+    } catch (error) { if (process.platform !== 'win32' || error.code !== 'EPERM') throw error }
     assert.equal(run(root, ['create', 'template.md', '--template', 'orbit']).status, 0)
     assert.equal(run(root, ['check', 'template.md']).data.valid, true)
   } finally { await rm(root, { recursive: true, force: true }) }

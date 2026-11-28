@@ -1,4 +1,4 @@
-name: Build macOS packages
+name: Build desktop packages
 on:
   workflow_dispatch:
   push:
@@ -17,29 +17,41 @@ permissions:
   contents: read
 
 concurrency:
-  group: macos-packages-${{ github.ref }}
+  group: desktop-packages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  platforms:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.value }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: matrix
+        run: echo "value=$(node scripts/platforms.mjs)" >> "$GITHUB_OUTPUT"
+
   package:
-    name: ${{ matrix.name }}
+    name: ${{ matrix.id }}
+    needs: platforms
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            name: macOS-Apple-Silicon
-          - os: macos-latest
-            target: x86_64-apple-darwin
-            name: macOS-Intel
-    runs-on: ${{ matrix.os }}
+      matrix: ${{ fromJSON(needs.platforms.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Linux build and media dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev patchelf libfuse2 gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav xvfb xdotool
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -59,18 +71,23 @@ jobs:
       - run: npm run test:cli
       - name: Check native file and export logic
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked
-      - name: Build app and DMG
-        run: npm run desktop:build -- --target ${{ matrix.target }} --bundles app,dmg
-      - name: Verify app signature and disk image
-        run: |
-          codesign --verify --deep --strict --verbose=2 "src-tauri/target/${{ matrix.target }}/release/bundle/macos/Marpora.app"
-          for disk_image in src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg; do
-            hdiutil verify "$disk_image"
-          done
+      - name: Build signed desktop and updater packages
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npm run desktop:build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+      - name: Launch shipped installer/app
+        if: runner.os != 'Linux'
+        run: python scripts/smoke-package.py ${{ matrix.id }}
+      - name: Launch AppImage under Xvfb
+        if: runner.os == 'Linux'
+        run: xvfb-run -a python scripts/smoke-package.py ${{ matrix.id }}
+      - name: Stage platform installer and signed update
+        run: node scripts/stage-platform.mjs ${{ matrix.id }}
       - uses: actions/upload-artifact@v4
         with:
-          name: Marpora-${{ matrix.name }}
-          path: src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+          name: Marpora-${{ matrix.id }}
+          path: release-assets/*
           if-no-files-found: error
           retention-days: 30
 
@@ -89,7 +106,7 @@ jobs:
           node-version: 24
       - uses: actions/download-artifact@v4
         with:
-          pattern: Marpora-macOS-*
+          pattern: Marpora-*
           merge-multiple: true
           path: release-assets
       - name: Publish verified installers

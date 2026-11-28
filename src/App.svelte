@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
+  import UpdateCenter from './components/UpdateCenter.svelte'
   import MediaPanel from './components/MediaPanel.svelte'
   import WorkspaceCreate from './components/WorkspaceCreate.svelte'
   import AiHelp from './components/AiHelp.svelte'
@@ -34,6 +35,7 @@
   let templatePacks = $state<ThemePack[]>([...builtins])
   let templatesButton = $state<HTMLButtonElement>()
   let preferencesOpen = $state(false)
+  let updates = $state<UpdateCenter>(), updatesOpen = $state(false), updateInstalling = $state(false)
   let exportOpen = $state(false)
   let systemDark = $state(window.matchMedia('(prefers-color-scheme: dark)').matches)
   const t = $derived(translator(preferences.language))
@@ -240,6 +242,14 @@
     } catch (cause) { error = t('saveFailed', { error: errorMessage(cause, preferences.language) }); return false }
     finally { fileBusy = false }
   }
+  async function saveAllForUpdate(): Promise<boolean> {
+    if (fileBusy || exporting || presenterSession || presenterSetup) return false
+    const previousId = activeId
+    try {
+      for (const tab of tabs.filter(isDirty)) { activate(tab.id); await new Promise<void>(resolve => requestAnimationFrame(() => resolve())); if (!await save()) return false }
+      return !tabs.some(isDirty)
+    } finally { activate(previousId) }
+  }
   function showTemplates() { templateInitial = builtins[0].id; templatesOpen = true; preferencesOpen = false; exportOpen = false }
   function closeTemplates() { templatesOpen = false; requestAnimationFrame(() => templatesButton?.focus({ preventScroll: true })) }
   async function importTemplate(): Promise<ThemePack | null> {
@@ -322,7 +332,7 @@
   }
   function keyboard(event: KeyboardEvent, fromPreview = false) {
     if (event.isComposing || ((event.target as Element)?.nodeType === 1 && (event.target as Element).closest('video,audio'))) return
-    if (aiOpen || creatingFile) return
+    if (aiOpen || creatingFile || updatesOpen || updateInstalling) return
     if (templatesOpen) { if (event.key === 'Escape') { event.preventDefault(); closeTemplates() }; return }
     if (presenterSession) { const action = keyAction(event); if (action) { event.preventDefault(); presenterHost?.action(action) }; return }
     if (presenterSetup) { if (event.key === 'Escape') { event.preventDefault(); cancelPresentation() }; return }
@@ -371,7 +381,7 @@
         if (await confirmDiscard(true)) { closing = true; tabs.forEach(tab => tab.savedText = tab.text); try { localStorage.removeItem(draftKey) } catch { /* Optional storage. */ }; await getCurrentWindow().destroy() }
       })
       const menu = await listen<string>('menu-action', ({ payload }) => {
-        if ((presenterSession || presenterSetup || templatesOpen) && payload !== 'quit') return
+        if ((presenterSession || presenterSetup || templatesOpen || updatesOpen || updateInstalling) && payload !== 'quit') return
         if (payload === 'open') void open()
         if (payload === 'open-folder') void chooseFolder()
         if (payload === 'save') void save()
@@ -398,7 +408,7 @@
 
 <svelte:window onpointerdown={(event) => { if (!(event.target as Element).closest('.media-anchor')) mediaOpen = false; if (!(event.target as Element).closest('.preferences-anchor')) preferencesOpen = false; if (!(event.target as Element).closest('.export-anchor')) exportOpen = false }} onkeydown={keyboard} onbeforeunload={beforeUnload} onpagehide={() => { void presenterHost?.stop() }} onpointermove={resize} onpointerup={() => dragging = false} />
 
-<div class="app-shell" class:focus-mode={focused} class:presenter-active={!!presenterSession} class:resizing={dragging} inert={presenterSetup || !!presenterSession || templatesOpen}>
+<div class="app-shell" class:focus-mode={focused} class:presenter-active={!!presenterSession} class:resizing={dragging} inert={presenterSetup || !!presenterSession || templatesOpen || updateInstalling}>
   <header class="toolbar">
     <div class="brand" aria-label="Marpora">
       <Logo/>
@@ -420,7 +430,7 @@
       <button type="button" class="quiet-button" bind:this={templatesButton} onclick={showTemplates} disabled={fileBusy || exporting}>{t('templates')}</button>
       <div class="preferences-anchor">
         <button class="icon-button" aria-label={t('preferences')} title={t('preferences')} aria-expanded={preferencesOpen} onclick={() => preferencesOpen = !preferencesOpen}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5h12M4 10h12M4 15h12"/><circle cx="7" cy="5" r="2"/><circle cx="13" cy="10" r="2"/><circle cx="8" cy="15" r="2"/></svg></button>
-        {#if preferencesOpen}<PreferencesPanel value={preferences} onchange={(value) => preferences = value} onclose={() => preferencesOpen = false}/>{/if}
+        {#if preferencesOpen}<PreferencesPanel value={preferences} onchange={(value) => preferences = value} onclose={() => preferencesOpen = false} onupdates={() => { preferencesOpen = false; void updates?.open() }}/>{/if}
       </div>
       <div class="export-anchor"><button class="quiet-button" disabled={exporting || active.kind === 'pdf'} aria-expanded={exportOpen} onclick={() => exportOpen = !exportOpen}>{exporting ? t('exporting') : t('export')}</button>{#if exportOpen}<div class="export-menu"><button onclick={() => exportFile('html')}>{t('exportHtml')}</button><button onclick={() => exportFile('pdf')}>{t('exportPdf')}</button></div>{/if}</div>
       <div class="layout-controls" class:read-only={active.kind !== 'markdown'} aria-label={t('layout')}>
@@ -522,3 +532,5 @@
 
 {#if creatingFile}<WorkspaceCreate language={preferences.language} oncreate={createFile} onclose={() => creatingFile = false}/>{/if}
 {#if aiOpen}<AiHelp language={preferences.language} workspace={folder?.path || null} onclose={() => aiOpen = false}/>{/if}
+
+<UpdateCenter bind:this={updates} language={preferences.language} automatic={preferences.autoUpdates} blocked={fileBusy || exporting || !!presenterSession || presenterSetup || templatesOpen} prepare={saveAllForUpdate} onopen={value => updatesOpen = value} oninstalling={value => updateInstalling = value}/>

@@ -334,3 +334,10 @@ kbd { font-family: var(--font-code); margin-left: var(--space-xs); opacity: .6; 
 @media(max-width:700px) { .toolbar { min-height: 44px; } .toolbar .save-as, .toolbar .brand, .toolbar .toolbar-divider { display: none; } .ai-button { max-width: 75px; } .toolbar .toolbar-end { gap: 2px; } }
 
 .presentation-surface.interactive-media { pointer-events: auto; }
+
+.update-notice { position: fixed; z-index: var(--z-toast); bottom: 36px; right: 16px; max-width: calc(100% - 32px); border: 1px solid var(--color-rule); border-radius: 6px; background: var(--color-paper-3); color: var(--color-ink); }
+.update-dialog { width: min(660px, calc(100% - 40px)); }
+.update-notes { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 16px; background: var(--color-paper); font: 13px/1.7 var(--font-body); }
+.update-dialog progress { width: 100%; accent-color: var(--color-accent); }
+.update-error { color: var(--color-error); }
+.updates-preference { grid-column: 1 / -1; justify-self: start; }
