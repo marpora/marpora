@@ -102,7 +102,8 @@ fn validate(snapshot: &Snapshot) -> Result<(), String> {
             .chars()
             .all(|c| c.is_ascii_hexdigit() || c == '-')
         || snapshot.title.len() > 4096
-        || !["en", "zh", "zh-TW", "ja", "de", "ko", "fr", "es", "pt"].contains(&snapshot.language.as_str())
+        || !["en", "zh", "zh-TW", "ja", "de", "ko", "fr", "es", "pt"]
+            .contains(&snapshot.language.as_str())
         || count == 0
         || count > 1000
         || snapshot.deck.titles.len() != count

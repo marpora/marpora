@@ -524,7 +524,13 @@ fn build_menu(app: &tauri::AppHandle, language: &str) -> tauri::Result<Menu<taur
     let new = MenuItem::with_id(app, "new", label("new"), true, Some("CmdOrCtrl+N"))?;
     let open = MenuItem::with_id(app, "open", label("open"), true, Some("CmdOrCtrl+O"))?;
     let save = MenuItem::with_id(app, "save", label("save"), true, Some("CmdOrCtrl+S"))?;
-    let save_as = MenuItem::with_id(app, "save-as", label("save-as"), true, Some("CmdOrCtrl+Shift+S"))?;
+    let save_as = MenuItem::with_id(
+        app,
+        "save-as",
+        label("save-as"),
+        true,
+        Some("CmdOrCtrl+Shift+S"),
+    )?;
     let quit = MenuItem::with_id(app, "quit", label("quit"), true, Some("CmdOrCtrl+Q"))?;
     #[cfg(target_os = "macos")]
     let application = Submenu::with_items(
@@ -551,9 +557,22 @@ fn build_menu(app: &tauri::AppHandle, language: &str) -> tauri::Result<Menu<taur
             &quit,
         ],
     )?;
-    let open_folder = MenuItem::with_id(app, "open-folder", label("open-folder"), true, Some("CmdOrCtrl+Shift+O"))?;
-    let close_tab = MenuItem::with_id(app, "close-tab", label("close-tab"), true, Some("CmdOrCtrl+W"))?;
-    let export_html = MenuItem::with_id(app, "export-html", label("export-html"), true, None::<&str>)?;
+    let open_folder = MenuItem::with_id(
+        app,
+        "open-folder",
+        label("open-folder"),
+        true,
+        Some("CmdOrCtrl+Shift+O"),
+    )?;
+    let close_tab = MenuItem::with_id(
+        app,
+        "close-tab",
+        label("close-tab"),
+        true,
+        Some("CmdOrCtrl+W"),
+    )?;
+    let export_html =
+        MenuItem::with_id(app, "export-html", label("export-html"), true, None::<&str>)?;
     let export_pdf = MenuItem::with_id(app, "export-pdf", label("export-pdf"), true, None::<&str>)?;
     let file = Submenu::with_items(
         app,
