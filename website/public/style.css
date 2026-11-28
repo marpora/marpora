@@ -118,3 +118,9 @@ details:not([open]) > p { display: none; }
 .intro-copy .release-info { margin-top: var(--space-md); font-size: var(--text-sm); color: var(--color-muted); line-height: 1.6; max-width: none; }
 .release-info a { display: inline-block; margin-left: var(--space-xs); white-space: nowrap; }
 .download-links { display: flex; flex-wrap: wrap; gap: var(--space-md); margin-top: var(--space-md); }
+
+.platform-downloads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm); margin-top: var(--space-lg); }
+.platform-downloads .button { flex-direction: column; align-items: flex-start; white-space: normal; gap: 4px; }
+.platform-downloads span { font-size: 12px; font-weight: 400; color: var(--color-muted); }
+.download .update-detail { font-size: 14px; line-height: 1.7; color: var(--color-muted); }
+@media(max-width:360px) { .platform-downloads { grid-template-columns: 1fr; } }

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { releasePlatforms } from '../../scripts/platforms.mjs'
 import { readFile, stat } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
@@ -12,7 +13,7 @@ for (const [path, language] of [['index.html', 'en'], ['zh/index.html', 'zh-CN']
   for (const match of html.matchAll(/(?:src|href)="(\/[^"#]*)"/g)) {
     const item = join(root, match[1]); assert.ok((await stat(item)).isFile() || (await stat(item)).isDirectory(), match[1])
   }
-  for (const asset of [`Marpora_${version}_aarch64.dmg`, `Marpora_${version}_x64.dmg`, 'SHA256SUMS.txt']) assert.ok(html.includes(`https://github.com/marpora/marpora/releases/download/v${version}/${asset}`), asset)
+  for (const asset of [...releasePlatforms(version).map(p => p.installer), 'SHA256SUMS.txt']) assert.ok(html.includes(`https://github.com/marpora/marpora/releases/download/v${version}/${asset}`), asset)
   assert.ok(html.includes(`https://github.com/marpora/marpora/releases/tag/v${version}`))
   assert.ok(!html.includes('in development') && !html.includes('正在开发中'))
   assert.ok(!html.includes('https://fonts.')); assert.ok(!html.includes('gtag'))

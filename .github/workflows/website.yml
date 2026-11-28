@@ -1,10 +1,10 @@
 name: Website
 on:
   pull_request:
-    paths: ['website/**', 'brand/**', 'templates/**/cover.png', 'docs/screenshots/**', '.github/workflows/website.yml']
+    paths: ['website/**', 'package.json', 'release/platforms.json', 'scripts/platforms.mjs', 'brand/**', 'templates/**/cover.png', 'docs/screenshots/**', '.github/workflows/website.yml']
   push:
     branches: [main]
-    paths: ['website/**', 'brand/**', 'templates/**/cover.png', 'docs/screenshots/**', '.github/workflows/website.yml']
+    paths: ['website/**', 'package.json', 'release/platforms.json', 'scripts/platforms.mjs', 'brand/**', 'templates/**/cover.png', 'docs/screenshots/**', '.github/workflows/website.yml']
   workflow_dispatch:
     inputs:
       deploy:

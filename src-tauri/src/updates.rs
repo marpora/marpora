@@ -186,3 +186,72 @@ mod tests {
         assert!(state.operation().is_ok());
     }
 }
+
+#[cfg(test)]
+mod transport_tests {
+    use super::*;
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use std::{
+        io::{Read, Write},
+        net::TcpListener,
+    };
+
+    #[test]
+    fn native_updater_downloads_signed_bytes_and_rejects_tampering_and_version_substitution() {
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/updater/signed.json")).unwrap();
+        let bytes = STANDARD
+            .decode(fixture["artifact"].as_str().unwrap())
+            .unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let manifest = serde_json::json!({"version":fixture["version"],"platforms":{"test-platform":{"signature":fixture["signature"],"url":format!("http://{address}/package")}}}).to_string();
+        let payload = bytes.clone();
+        let server = std::thread::spawn(move || {
+            for body in [manifest.into_bytes(), payload] {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(10)))
+                    .unwrap();
+                let mut request = [0; 8192];
+                stream.read(&mut request).unwrap();
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                )
+                .unwrap();
+                stream.write_all(&body).unwrap();
+            }
+        });
+        let mut context = tauri::test::mock_context(tauri::test::noop_assets());
+        // HTTP is restricted to this loopback-only test. Production config requires HTTPS.
+        context.config_mut().plugins.0.insert(
+            "updater".into(),
+            serde_json::json!({
+                "pubkey":fixture["pubkey"],"endpoints":[format!("http://{address}/latest.json")],
+                "dangerousInsecureTransportProtocol":true,"requireSignedVersion":true
+            }),
+        );
+        let app = tauri::test::mock_builder()
+            .plugin(tauri_plugin_updater::Builder::new().build())
+            .build(context)
+            .unwrap();
+        tauri::async_runtime::block_on(async {
+            let updater = app
+                .updater_builder()
+                .target("test-platform")
+                .timeout(Duration::from_secs(10))
+                .build()
+                .unwrap();
+            let mut update = updater.check().await.unwrap().unwrap();
+            assert_eq!(update.version, "9.9.9");
+            let downloaded = update.download(|_, _| {}, || {}).await.unwrap();
+            assert_eq!(downloaded, bytes);
+            assert!(update.verify(b"tampered").is_err());
+            update.version = "9.9.10".into();
+            assert!(update.verify(&bytes).is_err());
+        });
+        server.join().unwrap();
+    }
+}

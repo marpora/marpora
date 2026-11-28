@@ -14,4 +14,4 @@ For a local signed build, retrieve the password into subprocess environment vari
 
 ## Verification scope
 
-Automated coverage includes shared UI update flows (including all-tab saves and cancellation), release signature/version tamper rejection, native command restrictions and installed-package startup on each OS. The macOS native smoke check validates its app signature, DMG and process startup; Chromium/WebKit interaction checks exercise the common editor. Physical projector, uncommon Linux distributions/codecs and OS trust prompts remain manual compatibility checks.
+Automated coverage includes shared UI update flows (including all-tab saves and cancellation), release signature/version tamper rejection, native updater HTTP download/signature integration, native command restrictions and installed-package startup on each OS. The macOS native smoke check validates its app signature, DMG and process startup; Chromium/WebKit interaction checks exercise the common editor. Physical projector, uncommon Linux distributions/codecs and OS trust prompts remain manual compatibility checks.
