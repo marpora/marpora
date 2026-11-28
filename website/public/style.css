@@ -124,3 +124,7 @@ details:not([open]) > p { display: none; }
 .platform-downloads span { font-size: 12px; font-weight: 400; color: var(--color-muted); }
 .download .update-detail { font-size: 14px; line-height: 1.7; color: var(--color-muted); }
 @media(max-width:360px) { .platform-downloads { grid-template-columns: 1fr; } }
+
+.online-section { padding-top: var(--space-3xl); }
+.online-section p { max-width: 75ch; margin-block: var(--space-lg); font-size: var(--text-lead); }
+@media(max-width:600px) { .site-header nav { flex-wrap: wrap; justify-content: flex-start; column-gap: 18px; } }

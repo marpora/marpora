@@ -8,6 +8,10 @@
 
 Marpora is an early desktop prototype for writing Markdown and making presentations from the same plain-text files. It uses the system WebView and does **not bundle Chromium or Node.js**.
 
+## Use in your browser
+
+[Open Marpora Online](https://marpora.com/app/) to edit Markdown, preview slides and present without installing. Rendering and export run on your device; browser workspaces stay in local IndexedDB. Download Markdown or HTML to keep a copy. [Browser capabilities and privacy](docs/online.md).
+
 ## New in v0.6.0
 
 v0.6.0 adds Windows x64 and Linux AppImage releases alongside Apple Silicon and Intel Mac installers. Installed releases check for signed updates; review, download, save all documents and install from Preferences. Older versions need a one-time manual upgrade. Download [v0.6.0](https://github.com/marpora/marpora/releases/tag/v0.6.0).

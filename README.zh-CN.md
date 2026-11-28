@@ -6,6 +6,10 @@
 
 ![文件夹与多标签](docs/screenshots/marpora-workspace.png)
 
+## 在浏览器中使用
+
+打开 [Marpora 在线版](https://marpora.com/app/?lang=zh)，无需安装即可编辑 Markdown、实时预览和演示。渲染与导出在你的设备上完成，工作区保存在浏览器 IndexedDB；请下载 Markdown 或 HTML 保留长期副本。详见[在线版功能与隐私](docs/online.md)。
+
 ## v0.6.0 新功能
 
 v0.6.0 提供 Mac Apple Silicon / Intel、Windows x64 和 Linux AppImage 发行包，并支持签名自动更新。在偏好设置中检查版本、下载、保存所有文档并安装重启；旧版本需手动升级一次。安装包见 [v0.6.0 发布页](https://github.com/marpora/marpora/releases/tag/v0.6.0)。

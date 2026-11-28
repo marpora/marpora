@@ -341,3 +341,24 @@ kbd { font-family: var(--font-code); margin-left: var(--space-xs); opacity: .6; 
 .update-dialog progress { width: 100%; accent-color: var(--color-accent); }
 .update-error { color: var(--color-error); }
 .updates-preference { grid-column: 1 / -1; justify-self: start; }
+
+.web-brand { color: inherit; text-decoration: none; }
+.web-brand small { font-size: 10px; font-weight: 500; letter-spacing: 0; padding: 2px 5px; border: 1px solid var(--color-rule); border-radius: 4px; color: var(--color-muted); }
+.web-hint { gap: 12px; font-size: 12px; }
+.web-hint > span { flex: 1; }
+.web-help { max-width: 580px; line-height: 1.7; }
+.web-help li { margin-block: 10px; }
+.web-help a { padding: 8px 12px; color: inherit; }
+@media(max-width:900px) { .web-about { display: none; } .web-brand small { display: none; } }
+
+@media(max-width:700px) {
+  .web-shell .toolbar { flex-wrap: wrap; padding-block: 6px; gap: 4px; }
+  .web-shell .toolbar-spacer { display: none; }
+  .web-shell .file-actions { width: 100%; justify-content: space-between; }
+  .web-shell .toolbar-end { width: 100%; justify-content: space-between; }
+  .web-shell .web-hint { flex-wrap: wrap; gap: 4px 8px; }
+  .web-shell .web-hint > span { flex-basis: calc(100% - 30px); }
+  .web-shell .statusbar-center { display: none; }
+}
+
+.web-hint { background: var(--color-paper-2); color: var(--color-ink-2); padding-block: 4px; }

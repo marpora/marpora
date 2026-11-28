@@ -2,11 +2,14 @@
 
 English `/`, Simplified Chinese `/zh/`. Static HTML generated from `content.mjs`, using the product's actual screenshots and original template covers. No runtime framework, accounts, analytics, forms, database, Worker handler or paid binding. Site source stays in the application repository so screenshot and feature changes can be reviewed together.
 
+The shared browser editor is served under `/app/` (`?lang=zh` for Chinese). It runs entirely on the visitor's device, with local IndexedDB workspaces and client-side export/presentation; no paid API or server-side document processing is configured. See [online app architecture, cost boundary and tests](../docs/online.md).
+
 ## Local build
 
 Requires Node.js 24+.
 
 ```sh
+npm ci
 npm ci --prefix website
 npm --prefix website run build
 npm --prefix website run check

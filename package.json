@@ -20,7 +20,9 @@
     "templates:catalog": "node scripts/build-template-catalog.mjs",
     "templates:previews": "node scripts/capture-templates.mjs",
     "cli": "node scripts/marpora.mjs",
-    "test:cli": "node --test tests/cli.test.mjs"
+    "test:cli": "node --test tests/cli.test.mjs",
+    "build:web": "node scripts/sync-pdf-assets.mjs && vite build --mode web --base /app/ --outDir dist-web",
+    "test:web": "playwright test --config playwright.web.config.ts"
   },
   "dependencies": {
     "@codemirror/commands": "^6.8.1",

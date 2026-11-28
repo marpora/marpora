@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
+  import WebHelp from './components/WebHelp.svelte'
+  import { online, onlineLanguage, onlineStarter, browserSession, claimBrowserWorkspace, loadBrowserSession, saveBrowserSession } from './lib/web'
   import UpdateCenter from './components/UpdateCenter.svelte'
   import MediaPanel from './components/MediaPanel.svelte'
   import WorkspaceCreate from './components/WorkspaceCreate.svelte'
@@ -30,6 +32,8 @@
   import { welcome, welcomeEnglish } from './lib/samples'
 
   const initialPreferences = loadPreferences()
+  if (online) initialPreferences.language = onlineLanguage(initialPreferences.language)
+  let webHelp = $state(false), webHint = $state(true), browserSaving = $state(false), browserStorageError = $state(false), browserOtherTab = $state(false)
   let preferences = $state(initialPreferences)
   let templatesOpen = $state(false), templateInitial = $state(builtins[0].id), themeRevision = $state(0)
   let templatePacks = $state<ThemePack[]>([...builtins])
@@ -40,7 +44,8 @@
   let systemDark = $state(window.matchMedia('(prefers-color-scheme: dark)').matches)
   const t = $derived(translator(preferences.language))
   const scheme = $derived(resolveAppearance(preferences.appearance, systemDark))
-  const initialTab = newTab(initialPreferences.language === 'zh' ? welcome : welcomeEnglish, translator(initialPreferences.language)('welcomeName'))
+  const initialTab = newTab(online ? onlineStarter(initialPreferences.language) : initialPreferences.language === 'zh' ? welcome : welcomeEnglish, online ? 'My slides.md' : translator(initialPreferences.language)('welcomeName'))
+  if (online && innerWidth < 700) initialTab.layout = 'editor'
   let tabs = $state<WorkspaceTab[]>([initialTab])
   let activeId = $state(initialTab.id)
   const active = $derived(tabs.find(tab => tab.id === activeId) || tabs[0])
@@ -116,7 +121,14 @@
     if (desktop) void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().setTitle(title))
   })
   $effect(() => {
-    if (!initialized) return
+    if (!initialized || (online && browserOtherTab)) return
+    if (online) {
+      const snapshot = browserSession(tabs, activeId)
+      let disposed = false
+      browserSaving = true
+      const timer = setTimeout(() => { void saveBrowserSession(snapshot).then(() => { if (!disposed) { browserSaving = false; browserStorageError = false } }).catch(() => { if (!disposed) { browserSaving = false; browserStorageError = true } }) }, 500)
+      return () => { disposed = true; clearTimeout(timer) }
+    }
     const snapshot = serializeDrafts(tabs, activeId)
     const timer = setTimeout(() => { try { if (snapshot.tabs.length) localStorage.setItem(draftKey, JSON.stringify(snapshot)); else localStorage.removeItem(draftKey); localStorage.removeItem('marpora.draft.v1') } catch { /* Disk saving remains available. */ } }, 500)
     return () => clearTimeout(timer)
@@ -283,13 +295,16 @@
     if (exporting || active.kind === 'pdf') return
     exportOpen = false; exporting = true; error = ''; exported = null
     const tab = active, language = preferences.language
+    let printWindow: Window | null | undefined
     try {
+      if (!desktop && format === 'pdf') printWindow = window.open('', '_blank')
+      if (printWindow === null) throw new Error(t('popupBlocked'))
       const mode = effectiveMode(tab.text, tab.mode)
       const rendered = tab.kind === 'html' ? importHtml(tab.text, language) : { result: await renderPreview(tab.text, { mode, themeCss: tab.themeCss, language }), mode }
       if (rendered.result.warning) throw new Error(rendered.result.warning)
       const payload = await standaloneHtml(rendered.result, rendered.mode, tab.path, tab.label, language)
-      exported = await writeExport(payload, format, tab.label)
-    } catch (cause) { error = t('exportFailed', { error: errorMessage(cause, language) }) }
+      exported = await writeExport(payload, format, tab.label, printWindow)
+    } catch (cause) { printWindow?.close(); error = t('exportFailed', { error: errorMessage(cause, language) }) }
     finally { exporting = false }
   }
   async function previewExport() {
@@ -335,7 +350,7 @@
   }
   function keyboard(event: KeyboardEvent, fromPreview = false) {
     if (event.isComposing || ((event.target as Element)?.nodeType === 1 && (event.target as Element).closest('video,audio'))) return
-    if (aiOpen || creatingFile || updatesOpen || updateInstalling) return
+    if (aiOpen || webHelp || creatingFile || updatesOpen || updateInstalling) return
     if (templatesOpen) { if (event.key === 'Escape') { event.preventDefault(); closeTemplates() }; return }
     if (presenterSession) { const action = keyAction(event); if (action) { event.preventDefault(); presenterHost?.action(action) }; return }
     if (presenterSetup) { if (event.key === 'Escape') { event.preventDefault(); cancelPresentation() }; return }
@@ -361,19 +376,34 @@
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     const updateSystemTheme = () => { systemDark = media.matches }
     media.addEventListener('change', updateSystemTheme)
-    try {
-      const stored = JSON.parse(localStorage.getItem(draftKey) || 'null')
-      let drafts = restoreDrafts(stored)
-      if (!drafts.length) { const old = JSON.parse(localStorage.getItem('marpora.draft.v1') || 'null'); if (old?.dirty && typeof old.text === 'string') drafts = restoreDrafts({ tabs: [old] }) }
-      if (drafts.length) { tabs = drafts; activeId = drafts.find(tab => tab.id === stored?.activeId)?.id || drafts[0].id; recovered = true }
-    } catch { /* Ignore damaged optional drafts. */ }
+    let releaseBrowserWorkspace: (() => void) | null = null, browserDisposed = false
+    if (online) {
+      void (async () => {
+        try {
+          const release = await claimBrowserWorkspace()
+          if (browserDisposed) { release?.(); return }
+          releaseBrowserWorkspace = release; browserOtherTab = release === null
+        } catch { browserStorageError = true }
+        return loadBrowserSession()
+      })().then(stored => {
+        const drafts = restoreDrafts(stored)
+        if (drafts.length) { tabs = drafts; activeId = drafts.find(tab => tab.id === (stored as { activeId?: string })?.activeId)?.id || drafts[0].id; recovered = true }
+      }).catch(() => browserStorageError = true).finally(() => initialized = true)
+    } else {
+      try {
+        const stored = JSON.parse(localStorage.getItem(draftKey) || 'null')
+        let drafts = restoreDrafts(stored)
+        if (!drafts.length) { const old = JSON.parse(localStorage.getItem('marpora.draft.v1') || 'null'); if (old?.dirty && typeof old.text === 'string') drafts = restoreDrafts({ tabs: [old] }) }
+        if (drafts.length) { tabs = drafts; activeId = drafts.find(tab => tab.id === stored?.activeId)?.id || drafts[0].id; recovered = true }
+      } catch { /* Ignore damaged optional drafts. */ }
+      initialized = true
+    }
     void loadLibrary().then(packs => { templatePacks = [...packs]; themeRevision++ })
-    initialized = true
     void recentFolders().then(items => recent = items).catch(() => {})
     const diskTimer = desktop ? setInterval(() => { void checkDisk(); if (folder && !fileBusy && !presenterSession && !creatingFile) folderRevision++ }, 3000) : undefined
     const diskFocus = () => { void checkDisk() }
     window.addEventListener('focus', diskFocus)
-    if (!desktop) return () => { clearInterval(diskTimer); window.removeEventListener('focus', diskFocus); void presenterHost?.stop(); media.removeEventListener('change', updateSystemTheme) }
+    if (!desktop) return () => { browserDisposed = true; releaseBrowserWorkspace?.(); clearInterval(diskTimer); window.removeEventListener('focus', diskFocus); void presenterHost?.stop(); media.removeEventListener('change', updateSystemTheme) }
     const cleanups: Array<() => void> = []; let disposed = false
     void (async () => {
       const { getCurrentWindow } = await import('@tauri-apps/api/window')
@@ -411,12 +441,9 @@
 
 <svelte:window onpointerdown={(event) => { if (!(event.target as Element).closest('.media-anchor')) mediaOpen = false; if (!(event.target as Element).closest('.preferences-anchor')) preferencesOpen = false; if (!(event.target as Element).closest('.export-anchor')) exportOpen = false }} onkeydown={keyboard} onbeforeunload={beforeUnload} onpagehide={() => { void presenterHost?.stop() }} onpointermove={resize} onpointerup={() => dragging = false} />
 
-<div class="app-shell" class:focus-mode={focused} class:presenter-active={!!presenterSession} class:resizing={dragging} inert={presenterSetup || !!presenterSession || templatesOpen || updateInstalling}>
+<div class="app-shell" class:web-shell={online} class:focus-mode={focused} class:presenter-active={!!presenterSession} class:resizing={dragging} inert={(online && !initialized) || presenterSetup || !!presenterSession || templatesOpen || updateInstalling}>
   <header class="toolbar">
-    <div class="brand" aria-label="Marpora">
-      <Logo/>
-      <span>Marpora</span>
-    </div>
+    {#if online}<a class="brand web-brand" href={preferences.language === 'zh' ? '/zh/' : '/'} aria-label={t('onlineHome')}><Logo/><span>Marpora</span><small>{t('onlineBadge')}</small></a>{:else}<div class="brand" aria-label="Marpora"><Logo/><span>Marpora</span></div>{/if}
     <div class="toolbar-divider"></div>
     <div class="file-actions">
       <button class="icon-button" aria-label={t('toggleSidebar')} title={t('toggleSidebar')} aria-pressed={sidebar} onclick={() => sidebar = !sidebar}><svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="1"/><path d="M8 4v12"/></svg></button>
@@ -424,12 +451,12 @@
       <button class="icon-button" title={`${t('new')} (⌘ / Ctrl + N)`} aria-label={t('newDocument')} disabled={fileBusy} onclick={() => sample('empty')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></button>
       <button class="icon-button" aria-label={t('openFolder')} title={`${t('openFolder')} (⌘ / Ctrl + Shift + O)`} disabled={fileBusy} onclick={chooseFolder}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 6.5V4h5l2 2h8v10h-15V6.5Z M10 9v5m-2-3 2-2 2 2"/></svg></button>
       <button class="quiet-button" disabled={fileBusy} onclick={open} title="⌘ / Ctrl + O"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 6.5V4h5l2 2h8v10h-15V6.5Z"/></svg>{t('open')}</button>
-      <button class="quiet-button" disabled={fileBusy || active.kind !== 'markdown'} onclick={() => save()} title="⌘ / Ctrl + S"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3h10l3 3v11H3V3h1ZM6 3v5h7V3M6 17v-6h8v6"/></svg>{fileBusy ? t('processing') : t('save')}</button>
+      <button class="quiet-button" disabled={fileBusy || active.kind !== 'markdown'} onclick={() => save()} title="⌘ / Ctrl + S"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3h10l3 3v11H3V3h1ZM6 3v5h7V3M6 17v-6h8v6"/></svg>{fileBusy ? t('processing') : online ? t('downloadMarkdown') : t('save')}</button>
       <button class="icon-button save-as" title={`${t('saveAs')} (⌘ / Ctrl + Shift + S)`} aria-label={t('saveAs')} disabled={fileBusy || active.kind !== 'markdown'} onclick={() => save(true)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9m-3-3 3 3 3-3M4 12v5h12v-5"/></svg></button>
     </div>
     <div class="toolbar-spacer"></div>
     <div class="toolbar-end">
-      <button class="quiet-button ai-button" onclick={() => aiOpen = true}>{t('workWithAI')}</button>
+      {#if online}<button class="quiet-button web-about" onclick={() => webHelp = true}>{t('onlineAbout')}</button>{:else}<button class="quiet-button ai-button" onclick={() => aiOpen = true}>{t('workWithAI')}</button>{/if}
       <button type="button" class="quiet-button" bind:this={templatesButton} onclick={showTemplates} disabled={fileBusy || exporting}>{t('templates')}</button>
       <div class="preferences-anchor">
         <button class="icon-button" aria-label={t('preferences')} title={t('preferences')} aria-expanded={preferencesOpen} onclick={() => preferencesOpen = !preferencesOpen}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5h12M4 10h12M4 15h12"/><circle cx="7" cy="5" r="2"/><circle cx="13" cy="10" r="2"/><circle cx="8" cy="15" r="2"/></svg></button>
@@ -444,8 +471,11 @@
     </div>
   </header>
 
+  {#if online && webHint}<div class="notice web-hint"><span>{t('onlineHint')}</span><button onclick={() => webHelp = true}>{t('onlineAbout')}</button><button onclick={() => webHint = false} aria-label={t('close')}>×</button></div>{/if}
+  {#if online && browserOtherTab}<div class="notice" role="status">{t('browserOtherTab')}</div>{/if}
+  {#if online && browserStorageError}<div class="notice error" role="alert">{t('browserStorageFailed')}</div>{/if}
   {#if recovered}
-    <div class="notice" role="status">{t('restored')}<button onclick={() => recovered = false} aria-label={t('closeDraft')}>{t('close')}</button></div>
+    <div class="notice" role="status">{online ? t('onlineRestored') : t('restored')}<button onclick={() => recovered = false} aria-label={t('closeDraft')}>{t('close')}</button></div>
   {/if}
   {#if error}
     <div class="notice error" role="alert"><span>{error}</span><button onclick={() => error = ''} aria-label={t('closeError')}>{t('close')}</button></div>
@@ -458,7 +488,7 @@
     {#if sidebar}<aside class="folder-sidebar" aria-label={t('folder')}>
       <div class="pane-heading"><button class="quiet-button" disabled={fileBusy} onclick={chooseFolder}>{t('openFolder')}</button>{#if folder}<button class="icon-button" aria-label={t('refreshFolder')} onclick={() => folderRevision++}>↻</button>{/if}</div>
       {#if folder}<div class="workspace-root"><span class="folder-root" title={folder.path}>{folder.name}</span><button class="icon-button" aria-label={t('newWorkspaceFile')} title={t('newWorkspaceFile')} disabled={!desktop || fileBusy} onclick={() => creatingFile = true}>+</button></div><div class="folder-scroll"><FolderTree root={folder.path} path={folder.path} revision={folderRevision} activePath={path} language={preferences.language} onopen={openEntry}/></div>
-      {:else}<p class="folder-empty">{t('workspaceHint')}</p>{/if}
+      {:else}<p class="folder-empty">{online ? t('onlineFolder') : t('workspaceHint')}</p>{/if}
       {#if recent.length}<div class="recent-workspaces"><h2>{t('recentWorkspaces')}</h2>{#each recent as item}<button class="quiet-button" title={item.path} disabled={fileBusy} onclick={() => reopen(item.path)}>{item.name}</button>{/each}</div>{/if}
     </aside>{/if}
     <div class="document-area">
@@ -523,7 +553,7 @@
   </div>
   <footer class="statusbar">
     <div><span>{active.kind === 'markdown' ? t('characters', { count: characters.toLocaleString(preferences.language) }) : t('readOnly')}</span><span class="cursor-position" class:read-only={active.kind !== 'markdown'}>{t('cursor', { line, column })}</span></div>
-    <div class="statusbar-center">{diskNotice ? t('externalUpdated') : currentMode === 'slides' ? t('slideCount', { count: slideCount }) : t('localWriting')}</div>
+    <div class="statusbar-center">{online ? browserOtherTab ? t('browserAutosavePaused') : browserSaving ? t('browserSaving') : browserStorageError ? t('browserStorageFailed') : t('browserSaved') : diskNotice ? t('externalUpdated') : currentMode === 'slides' ? t('slideCount', { count: slideCount }) : t('localWriting')}</div>
     <div><button aria-pressed={focused} onclick={() => focused = !focused}>{focused ? t('exitFocus') : t('focusMode')}</button><button class:enabled={sync} aria-pressed={sync} onclick={() => sync = !sync} title={currentMode === 'slides' ? t('syncSlides') : t('syncScroll')}>{sync ? t('syncOn') : t('syncOff')}</button><span>UTF-8{bom ? ' BOM' : ''}</span><span>{lineEnding.toUpperCase()}</span></div>
   </footer>
 </div>
@@ -536,4 +566,5 @@
 {#if creatingFile}<WorkspaceCreate language={preferences.language} oncreate={createFile} onclose={() => creatingFile = false}/>{/if}
 {#if aiOpen}<AiHelp language={preferences.language} workspace={folder?.path || null} onclose={() => aiOpen = false}/>{/if}
 
-<UpdateCenter bind:this={updates} language={preferences.language} automatic={preferences.autoUpdates} blocked={fileBusy || exporting || !!presenterSession || presenterSetup || templatesOpen} prepare={saveAllForUpdate} onopen={value => updatesOpen = value} oninstalling={value => updateInstalling = value}/>
+{#if desktop}<UpdateCenter bind:this={updates} language={preferences.language} automatic={preferences.autoUpdates} blocked={fileBusy || exporting || !!presenterSession || presenterSetup || templatesOpen} prepare={saveAllForUpdate} onopen={value => updatesOpen = value} oninstalling={value => updateInstalling = value}/>{/if}
+{#if online && webHelp}<WebHelp language={preferences.language} onclose={() => webHelp = false}/>{/if}

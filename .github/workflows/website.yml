@@ -1,10 +1,10 @@
 name: Website
 on:
   pull_request:
-    paths: ['website/**', 'package.json', 'release/platforms.json', 'scripts/platforms.mjs', 'brand/**', 'templates/**/cover.png', 'docs/screenshots/**', '.github/workflows/website.yml']
+    paths: ['website/**', 'playwright.web.config.ts', 'tests/web/**', 'src/**', 'index.html', 'vite.config.ts', 'scripts/sync-pdf-assets.mjs', 'templates/**', 'package-lock.json', 'package.json', 'release/platforms.json', 'scripts/platforms.mjs', 'brand/**', 'templates/**/cover.png', 'docs/screenshots/**', '.github/workflows/website.yml']
   push:
     branches: [main]
-    paths: ['website/**', 'package.json', 'release/platforms.json', 'scripts/platforms.mjs', 'brand/**', 'templates/**/cover.png', 'docs/screenshots/**', '.github/workflows/website.yml']
+    paths: ['website/**', 'playwright.web.config.ts', 'tests/web/**', 'src/**', 'index.html', 'vite.config.ts', 'scripts/sync-pdf-assets.mjs', 'templates/**', 'package-lock.json', 'package.json', 'release/platforms.json', 'scripts/platforms.mjs', 'brand/**', 'templates/**/cover.png', 'docs/screenshots/**', '.github/workflows/website.yml']
   workflow_dispatch:
     inputs:
       deploy:
@@ -21,16 +21,21 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: website/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            website/package-lock.json
+      - run: npm ci
       - run: npm ci --prefix website --ignore-scripts
       - run: npm --prefix website run build:cloudflare
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run test:web
       - name: Deploy to Cloudflare
         if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref == 'refs/heads/main'
         working-directory: website

@@ -44,13 +44,14 @@ body.slides{height:100vh;background:#fff}.slides #preview>div{height:100vh;displ
   return { html: `<!doctype html><html lang="${escapeAttribute(language)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeAttribute(title)}</title><style>${(css + style).replace(/<\/style/gi, '<\\/style')}</style></head><body class="${mode}">${doc.body.innerHTML}${pages ? `<div class="export-counter" aria-live="polite"></div><script>${svgPolyfill.replace(/<\/script/gi, '<\\/script')}\n${script}</script>` : ''}</body></html>`, pages, width, height }
 }
 
-export async function writeExport(payload: Awaited<ReturnType<typeof standaloneHtml>>, format: 'html' | 'pdf', name: string): Promise<string | null> {
+export async function writeExport(payload: Awaited<ReturnType<typeof standaloneHtml>>, format: 'html' | 'pdf', name: string, printWindow?: Window): Promise<string | null> {
   const suggestedName = name.replace(/\.[^.]+$/, '') + '.' + format
   if (desktop) return invoke('export_document', { ...payload, format, suggestedName })
   if (format === 'html') { download(suggestedName, payload.html, 'text/html;charset=utf-8'); return suggestedName }
-  const popup = window.open('', '_blank')
+  const popup = printWindow || window.open('', '_blank')
   if (!popup) throw new Error('Allow the print window to export PDF.')
-  popup.document.write(payload.html); popup.document.close()
+  // The print window inherits the app CSP; printing needs styles, not navigation scripts.
+  popup.document.write(payload.html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ''));  popup.document.close()
   await popup.document.fonts.ready
   await Promise.all(Array.from(popup.document.images).map(image => image.complete ? Promise.resolve() : new Promise(resolve => { image.onload = resolve; image.onerror = resolve })))
   popup.focus(); popup.print()
