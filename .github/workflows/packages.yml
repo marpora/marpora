@@ -59,6 +59,7 @@ jobs:
         with:
           workspaces: src-tauri
           key: ${{ matrix.target }}
+          cache-on-failure: true
       - name: Validate version tag
         if: github.ref_type == 'tag'
         env:
@@ -89,7 +90,7 @@ jobs:
           name: Marpora-${{ matrix.id }}
           path: release-assets/*
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
 
   release:
     name: Publish GitHub Release
