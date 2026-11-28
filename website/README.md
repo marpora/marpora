@@ -31,7 +31,7 @@ npm run deploy
 
 The website workflow builds/checks pull requests and main-branch website changes. A manual production deploy additionally requires a repository secret named `CLOUDFLARE_API_TOKEN` with appropriate Workers script/custom domain permissions. No persistent API token is created by this change. The initial site can be deployed locally with the owner's OAuth login.
 
-Download URLs are generated from the application version in the root package.json. The site provides direct Apple Silicon and Intel DMG links, release notes and SHA-256 checksums for that version. Deploy a new version's site only after both verified installers have been published to GitHub Releases. The local CLI is documented as a source-checkout tool; it is not installed as a shell command by the DMG.
+Download URLs are generated from the application version in the root package.json. Platform downloads come from the shared `release/platforms.json`: Apple Silicon and Intel DMGs, Windows x64 NSIS and Linux x64 AppImage, with release notes and SHA-256 checksums. Deploy a new version's site only after all four verified installers and signed updater assets have been published to GitHub Releases. The local CLI is documented as a source-checkout tool; it is not installed as a shell command by the DMG.
 
 For a new language, add a content entry and update build output paths, canonical/alternate links, sitemap and language navigation; run checks for every locale.
 
