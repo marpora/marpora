@@ -1,14 +1,16 @@
 # Marpora
 
-**本地写作，自由呈现。** 一个轻量的 Markdown 与 Marp 桌面编辑器，macOS 优先，使用 Tauri 2、Svelte 5、TypeScript、CodeMirror 6 和 Marp Core。
+**本地写作，自由呈现。** 一个轻量的 Markdown 与 Marp 桌面编辑器，支持 macOS、Windows 和 Linux，使用 Tauri 2、Svelte 5、TypeScript、CodeMirror 6 和 Marp Core。
 
-[下载 macOS 安装包](https://github.com/marpora/marpora/releases/latest) · [English](README.md) · [品牌文件](brand/README.md) · [实现说明](docs/architecture.md)
+[下载 Marpora](https://github.com/marpora/marpora/releases/latest) · [English](README.md) · [品牌文件](brand/README.md) · [实现说明](docs/architecture.md)
 
 ![文件夹与多标签](docs/screenshots/marpora-workspace.png)
 
-## v0.5.0 新功能
+## v0.6.0 新功能
 
-v0.5.0 新增紧凑工具栏与专注模式、最近工作区和新建文件、本地 AI CLI 与冲突检查刷新，以及图片粘贴/拖入、Marp 图片排版、动图与原生视频嵌入。macOS 安装包见 [v0.5.0 发布页](https://github.com/marpora/marpora/releases/tag/v0.5.0)。CLI 从源码目录运行。
+v0.6.0 提供 Mac Apple Silicon / Intel、Windows x64 和 Linux AppImage 发行包，并支持签名自动更新。在偏好设置中检查版本、下载、保存所有文档并安装重启；旧版本需手动升级一次。安装包见 [v0.6.0 发布页](https://github.com/marpora/marpora/releases/tag/v0.6.0)。
+
+紧凑工具栏、专注模式、工作区、本地 AI CLI、冲突检查刷新、图片排版和视频嵌入继续保留。CLI 从源码目录运行。
 
 详见 [AI 协作与 CLI](docs/ai-workflow.md)、[媒体指南](docs/media.md)、[产品方向](docs/product-direction.md) 和 [中英文官网部署](website/README.md)。
 
@@ -73,8 +75,12 @@ macOS 浏览器测试使用已安装的 Chrome，其他环境可为开发测试�
 
 ## 当前边界
 
-目前在 Apple Silicon macOS 本机验证；[打包工作流](.github/workflows/packages.yml) 在 main 更新、版本标签或手动运行时生成 Apple Silicon 与 Intel Mac DMG；Actions 产物保留 30 天。Windows/Linux 发行包后续启用，跨平台源码继续保留；Intel 运行效果仍需实机验证。macOS 本地包为临时签名，尚未 Developer ID 签名、公证；main 构建保留 Actions 产物；推送版本 tag 后，两种架构都验证通过才会自动发布 GitHub Release，并附上 SHA-256 校验文件。详见[发布说明](docs/releasing.md)。
+[打包工作流](.github/workflows/packages.yml) 在各系统原生 runner 上生成 Mac Apple Silicon / Intel DMG、Windows x64 当前用户安装包和 Linux x64 AppImage。每个平台运行共享测试、签署更新包并启动已打包的应用。main 和手动运行产物保留 3 天；成功的版本标签发布永久 GitHub Release，包含四种安装包、更新签名、版本元数据和 SHA-256 校验文件。详见[发布流程](docs/releasing.md)和[自动更新架构](docs/updates.md)。
+
+Mac 包使用临时签名，尚未经 Apple 公证；Windows 暂无付费发布者证书。实体投影仪、混合 DPI 屏幕及不常见 Linux 发行版仍需人工兼容性测试。
 
 尚无表格单元格富文本操作、文件关联、文件监听、模板商城或任意外部 Marp 插件。大文档性能未做基准测试，Marp 渲染仍在前端主线程。没有遥测、云同步；文档中的远程资源仍可能发起网络请求。草稿是本机恢复辅助，不代替正式保存。
 
 应用代码继续放在 `marpora/marpora`；未来产品网站建议放 `marpora/website`，模板集合放 `marpora/themes`，不需要搬迁已有代码。详见[仓库规划](docs/github/repository-plan.md)。MIT 许可，独立项目，与 Typora 和 Marp 团队无隶属关系。
+
+自动更新仅向 GitHub 请求版本信息和安装包，不上传 Markdown 文档；可在偏好设置中关闭自动检查。

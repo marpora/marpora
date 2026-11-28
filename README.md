@@ -1,16 +1,18 @@
 <p align="center"><img src="brand/mark.svg" width="88" alt="Marpora folded M"></p>
 <h1 align="center">Marpora</h1>
 <p align="center">Write locally. Present freely.</p>
-<p align="center">A lightweight Markdown editor with live editing and Marp slides.<br>macOS first. Built with Tauri, Svelte, TypeScript and CodeMirror.</p>
-<p align="center"><a href="https://github.com/marpora/marpora/releases/latest">Download for macOS</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="#development">Development</a> · <a href="docs/architecture.md">Architecture</a> · <a href="brand/README.md">Brand assets</a></p>
+<p align="center">A lightweight Markdown editor with live editing and Marp slides.<br>macOS, Windows and Linux. Built with Tauri, Svelte, TypeScript and CodeMirror.</p>
+<p align="center"><a href="https://github.com/marpora/marpora/releases/latest">Download Marpora</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="#development">Development</a> · <a href="docs/architecture.md">Architecture</a> · <a href="brand/README.md">Brand assets</a></p>
 
 ![Folder workspace and document tabs](docs/screenshots/marpora-workspace.png)
 
 Marpora is an early desktop prototype for writing Markdown and making presentations from the same plain-text files. It uses the system WebView and does **not bundle Chromium or Node.js**.
 
-## New in v0.5.0
+## New in v0.6.0
 
-v0.5.0 adds compact editor chrome and Focus mode; persistent recent workspaces and new files; a local AI CLI with revision-checked writes and automatic disk refresh; and paste/drop image import with Marp layouts, animated images and native video embeds. Download the [v0.5.0 release](https://github.com/marpora/marpora/releases/tag/v0.5.0) for macOS. The CLI runs from the source checkout.
+v0.6.0 adds Windows x64 and Linux AppImage releases alongside Apple Silicon and Intel Mac installers. Installed releases check for signed updates; review, download, save all documents and install from Preferences. Older versions need a one-time manual upgrade. Download [v0.6.0](https://github.com/marpora/marpora/releases/tag/v0.6.0).
+
+Compact editor chrome, Focus mode, workspaces, AI CLI, protected disk refresh and image/video support remain included. The CLI runs from the source checkout.
 
 See the [AI workflow and CLI](docs/ai-workflow.md), [media guide](docs/media.md), [product direction](docs/product-direction.md) and [website deployment](website/README.md).
 
@@ -102,11 +104,13 @@ Playwright uses an installed Chrome on macOS. Elsewhere, run `npx playwright ins
 
 ## Status and distribution
 
-This is a prototype, verified locally on Apple Silicon macOS. The [packaging workflow](.github/workflows/packages.yml) builds Apple Silicon and Intel Mac DMGs on pushes to main, version tags or manual runs. Windows/Linux distribution is planned for a later release; cross-platform source support remains in place. Intel runtime behavior still needs validation on an Intel Mac. Main-branch builds upload DMGs as downloadable Actions artifacts for 30 days. Version tags automatically publish a GitHub Release with both installers and SHA-256 checksums after all builds and verification pass. See [release instructions](docs/releasing.md). Local macOS builds are ad-hoc signed, without Developer ID signing or notarization.
+The [packaging workflow](.github/workflows/packages.yml) builds macOS Apple Silicon/Intel DMGs, a Windows x64 per-user NSIS installer and a Linux x64 AppImage on native runners. Each target runs the shared tests, signs its update package and launches the shipped app. Main/manual build artifacts are retained for three days; successful version tags publish persistent GitHub Releases with all installers, signatures, update metadata and SHA-256 checksums. See [release instructions](docs/releasing.md) and [update architecture](docs/updates.md).
+
+macOS packages use ad-hoc signatures without Apple notarization. Windows packages do not have a paid publisher certificate. Physical projectors, mixed-DPI displays and uncommon Linux distributions still require manual compatibility testing.
 
 Complex blocks use source editing rather than rich table-cell operations. Arbitrary Marp plugins, editing PDFs/HTML, Finder file associations, an online theme store and OS filesystem watching are not implemented. Active Markdown files are checked by lightweight metadata polling and on focus. Large-document performance has not been benchmarked; Marp rendering still runs on the UI thread. HTML scripts are intentionally disabled in previews, so third-party JavaScript features are not reproduced. PDF.js renders a canvas, without text selection or a search layer yet.
 
-The project has no telemetry or cloud sync. Referenced remote images and theme resources can still make network requests. Optional draft recovery uses local WebView storage and does not replace saving to disk.
+The project has no telemetry or cloud sync. Automatic update checks fetch only GitHub release metadata and can be disabled. Referenced remote images and theme resources can still make network requests. Optional draft recovery uses local WebView storage and does not replace saving to disk.
 
 ## Project
 
