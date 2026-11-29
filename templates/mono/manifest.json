@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "marpora/mono",
+  "version": "1.0.0",
+  "name": {
+    "en": "Mono",
+    "zh": "Mono",
+    "zh-TW": "Mono",
+    "ja": "Mono",
+    "de": "Mono",
+    "ko": "Mono",
+    "fr": "Mono",
+    "es": "Mono",
+    "pt": "Mono"
+  },
+  "category": "academic",
+  "description": {
+    "en": "Graphite dark canvas with monospace headings, emerald accents, and fixed top-aligned titles for systems workshops.",
+    "zh": "石墨深色画布搭配等宽标题与翡翠绿点缀，固定顶部标题位置，适合工程与系统专题分享。",
+    "zh-TW": "石墨深色畫布搭配等寬標題與翡翠綠點綴，固定頂部標題位置，適合工程與系統專題分享。",
+    "ja": "グラファイトのダーク背景に等幅見出しとエメラルドのアクセント。システム系ワークショップ向けの固定タイトル設計。",
+    "de": "Graphit-dunkle Leinwand mit Monospace-Überschriften, Smaragd-Akzenten und festen Titeln für System-Workshops.",
+    "ko": "그래파이트 다크 캔버스, 고정폭 제목과 에메랄드 포인트, 시스템 워크숍용 고정 상단 제목.",
+    "fr": "Fond graphite sombre, titres monospace, accents émeraude et titres fixes en haut pour les ateliers systèmes.",
+    "es": "Lienzo grafito oscuro con títulos monoespaciados, acentos esmeralda y títulos fijos arriba para talleres técnicos.",
+    "pt": "Fundo grafite escuro com títulos monoespaçados, acentos esmeralda e títulos fixos no topo para workshops."
+  },
+  "author": "Marpora",
+  "license": "MIT",
+  "theme": "marpora-mono",
+  "accent": "#34d399",
+  "background": "#16181d",
+  "layouts": [
+    "title",
+    "statement",
+    "columns",
+    "section",
+    "closing"
+  ],
+  "minAppVersion": "0.4.0"
+}

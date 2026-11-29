@@ -14,7 +14,7 @@ export function localizedText(text: LocalizedText, language: Language): string {
   return text[language] || text.en
 }
 const categories = ['showcase', 'teaching', 'academic', 'business', 'custom']
-export const reservedThemes = new Set(['default', 'gaia', 'uncover', 'uic-cs', 'marpora-orbit', 'marpora-chalk', 'marpora-thesis', 'marpora-brief'])
+export const reservedThemes = new Set(['default', 'gaia', 'uncover', 'uic-cs', 'marpora-orbit', 'marpora-chalk', 'marpora-thesis', 'marpora-brief', 'marpora-lecture', 'marpora-nordic', 'marpora-mono'])
 export function themeName(css: string): string | null { return css.match(/\/\*[\s\S]*?@theme\s+([a-zA-Z0-9_-]+)(?=\s|\*\/)[\s\S]*?\*\//)?.[1] || null }
 const fail = (): never => { throw new Error('MAR_PORA:invalidThemePack') }
 export function validatePack(value: unknown): ThemePack {

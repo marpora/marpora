@@ -5,7 +5,7 @@ import { applyTheme, themeName, validatePack } from '../src/lib/theme-pack'
 import { renderPreview } from '../src/lib/render'
 
 test('every bundled pack validates and all seven slides render with private notes', async () => {
-  expect(builtins).toHaveLength(4)
+  expect(builtins).toHaveLength(7)
   for (const pack of builtins) {
     expect(validatePack(pack).theme).toBe(pack.theme)
     const rendered = await renderPreview(pack.starter, { mode: 'slides' })

@@ -3,7 +3,7 @@ import { reservedThemes, themeName, validatePack } from './theme-pack'
 const manifests = import.meta.glob<ThemeManifest>('../../templates/*/manifest.json', { eager: true, import: 'default' })
 const text = import.meta.glob<string>('../../templates/*/{theme.css,starter.md}', { eager: true, query: '?raw', import: 'default' })
 const covers = import.meta.glob<string>('../../templates/*/cover.png', { eager: true, query: '?url', import: 'default' })
-export const builtins: ThemePack[] = ['orbit', 'chalk', 'thesis', 'brief'].map(id => {
+export const builtins: ThemePack[] = ['orbit', 'chalk', 'thesis', 'brief', 'lecture', 'nordic', 'mono'].map(id => {
   const directory = `../../templates/${id}`
   return { ...manifests[`${directory}/manifest.json`], css: text[`${directory}/theme.css`], starter: text[`${directory}/starter.md`] }
 })

@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "id": "marpora/lecture",
+  "version": "1.0.0",
+  "name": {
+    "en": "Lecture",
+    "zh": "Lecture",
+    "zh-TW": "Lecture",
+    "ja": "Lecture",
+    "de": "Lecture",
+    "ko": "Lecture",
+    "fr": "Lecture",
+    "es": "Lecture",
+    "pt": "Lecture"
+  },
+  "category": "teaching",
+  "description": {
+    "en": "Clean academic lecture deck with fixed top-aligned titles, iClicker questions, and step-by-step reveals.",
+    "zh": "清晰的教学幻灯片模板：固定顶部标题位置、课堂问答页与分步演示。",
+    "zh-TW": "清晰的教學簡報範本：固定頂部標題位置、課堂問答頁與逐步顯示。",
+    "ja": "講義向けテンプレート：固定タイトル位置、iClicker 質問スライド、段階表示対応。",
+    "de": "Klare Vorlesungsvorlage mit fester Titelposition, iClicker-Folien und Schritt-für-Schritt-Aufdeckung.",
+    "ko": "깔끔한 강의용 템플릿: 고정 상단 제목, 퀴즈 슬라이드 및 단계별 표시.",
+    "fr": "Modèle de cours académique avec titres fixes en haut, diapositives quiz et révélation progressive.",
+    "es": "Plantilla académica para clases con títulos fijos arriba, preguntas iClicker y revelación paso a paso.",
+    "pt": "Modelo acadêmico para aulas com títulos fixos no topo, perguntas iClicker e revelação passo a passo."
+  },
+  "author": "Marpora",
+  "license": "MIT",
+  "theme": "marpora-lecture",
+  "accent": "#00B5E2",
+  "background": "#ffffff",
+  "layouts": [
+    "title",
+    "divider",
+    "clicker",
+    "answer",
+    "cols",
+    "cols3"
+  ],
+  "minAppVersion": "0.4.0"
+}

@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "marpora/nordic",
+  "version": "1.0.0",
+  "name": {
+    "en": "Nordic",
+    "zh": "Nordic",
+    "zh-TW": "Nordic",
+    "ja": "Nordic",
+    "de": "Nordic",
+    "ko": "Nordic",
+    "fr": "Nordic",
+    "es": "Nordic",
+    "pt": "Nordic"
+  },
+  "category": "showcase",
+  "description": {
+    "en": "Crisp cool-slate grid, cobalt accents, and fixed top-aligned headings for technical reviews.",
+    "zh": "冷静灰蓝网格与钴蓝点缀，固定顶部标题位置，适合技术评审与架构分享。",
+    "zh-TW": "冷靜灰藍格線與鈷藍點綴，固定頂部標題位置，適合技術評審與架構分享。",
+    "ja": "クールなスレートグリッドとコバルトブルーのアクセント。技術レビュー向けの固定タイトル設計。",
+    "de": "Kühles Schiefer-Raster mit Kobalt-Akzenten und festen Kopftiteln für technische Reviews.",
+    "ko": "깔끔한 슬레이트 그리드와 코발트 포인트, 기술 리뷰를 위한 고정 상단 제목.",
+    "fr": "Grille ardoise épurée, accents cobalt et titres fixes en haut pour les revues techniques.",
+    "es": "Cuadrícula pizarra nítida, acentos cobalto y títulos fijos arriba para revisiones técnicas.",
+    "pt": "Grade ardósia limpa, acentos cobalto e títulos fixos no topo para revisões técnicas."
+  },
+  "author": "Marpora",
+  "license": "MIT",
+  "theme": "marpora-nordic",
+  "accent": "#2563eb",
+  "background": "#f7f9fc",
+  "layouts": [
+    "title",
+    "statement",
+    "columns",
+    "section",
+    "closing"
+  ],
+  "minAppVersion": "0.4.0"
+}
