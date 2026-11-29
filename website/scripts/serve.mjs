@@ -4,6 +4,12 @@ import { fileURLToPath } from 'node:url'
 import { resolve, extname, sep } from 'node:path'
 const root = fileURLToPath(new URL('../dist', import.meta.url))
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain', '.xml': 'application/xml', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.ttf': 'font/ttf' }
+// Mirror Cloudflare's static _redirects rules (exact paths and trailing /* splats).
+const redirects = []
+for (const line of (await readFile(resolve(root, '_redirects'), 'utf8').catch(() => '')).split(/\r?\n/)) {
+  const [from, to, status] = line.trim().split(/\s+/)
+  if (from && !from.startsWith('#') && to) redirects.push({ from, to, status: Number(status) || 302 })
+}
 // Mirror Cloudflare's ordered _headers rules, including detach, for production tests.
 const rules = []
 for (const line of (await readFile(resolve(root, '_headers'), 'utf8')).split(/\r?\n/)) {
@@ -14,6 +20,8 @@ for (const line of (await readFile(resolve(root, '_headers'), 'utf8')).split(/\r
 createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost')
+    const redirect = redirects.find(r => r.from === url.pathname || (r.from.endsWith('/*') && url.pathname.startsWith(r.from.slice(0, -1))))
+    if (redirect) { res.writeHead(redirect.status, { Location: redirect.to }); res.end(); return }
     let path = resolve(root, '.' + decodeURIComponent(url.pathname))
     if ((path !== root && !path.startsWith(root + sep)) || ['_headers','_redirects'].includes(path.split(sep).at(-1))) throw new Error('Outside public root')
     if ((await stat(path)).isDirectory()) {

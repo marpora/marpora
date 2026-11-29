@@ -1,0 +1,4 @@
+# Marpora TeX lives on its own subdomain (separate storage, CSP and deployment).
+/tex https://tex.marpora.com/ 301
+/tex/ https://tex.marpora.com/ 301
+/tex/* https://tex.marpora.com/ 301

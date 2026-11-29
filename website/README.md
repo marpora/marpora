@@ -4,6 +4,8 @@ English `/`, Simplified Chinese `/zh/`. Static HTML generated from `content.mjs`
 
 The shared browser editor is served under `/app/` (`?lang=zh` for Chinese). It runs entirely on the visitor's device, with local IndexedDB workspaces and client-side export/presentation; no paid API or server-side document processing is configured. See [online app architecture, cost boundary and tests](../docs/online.md).
 
+`/tex` permanently redirects to the separate [Marpora TeX](https://tex.marpora.com) app via `public/_redirects` (a static rule, no Worker code). The homepage introduces both products: Slides (`/app/`) and TeX.
+
 ## Local build
 
 Requires Node.js 24+.

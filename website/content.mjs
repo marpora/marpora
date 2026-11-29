@@ -174,3 +174,62 @@ export const content = {
     footer: 'Markdown local. Entendimento compartilhado.', docs: 'Documentação', issues: 'Relatar problema', privacy: 'Sem contas, análises ou cookies de rastreamento.', independence: 'Independente de Typora, Obsidian e Marp.',
   },
 }
+
+// Product family and refreshed hero copy. Kept separate so the original page copy above stays easy to diff.
+const family = {
+  en: {
+    products: 'Products', openApp: 'Open editor', heroBadge: 'New: Marpora TeX — LaTeX in your browser', downloadDesktop: 'Download for desktop', heroNote: 'Free and open source · No account needed',
+    family: 'Two editors. One way of working.', familyLead: 'Plain-text files on your own device, previewed as you type. Bring your AI agent to the same folder.',
+    slidesName: 'Marpora Slides', slidesText: 'Markdown and Marp slides with live preview, templates and a presenter console.', slidesNote: 'In the browser, or as a desktop app for macOS, Windows and Linux.', slidesCta: 'Open Slides', slidesDesktop: 'Desktop app',
+    texName: 'Marpora TeX', texText: 'Edit and compile LaTeX in the browser. Local folders or Overleaf projects, no TeX installation.', texNote: 'Your AI agent can see the file, selection and compile errors you are looking at.', texCta: 'Open TeX', newBadge: 'New', stepsLabel: 'How it works',
+  },
+  zh: {
+    products: '产品', openApp: '打开编辑器', heroBadge: '新产品：Marpora TeX，在浏览器里写 LaTeX', downloadDesktop: '下载桌面版', heroNote: '免费开源 · 无需注册',
+    family: '两个编辑器，同一种工作方式。', familyLead: '纯文本文件保存在你自己的设备上，边写边预览。让你的 AI 智能体使用同一个目录。',
+    slidesName: 'Marpora Slides', slidesText: 'Markdown 与 Marp 幻灯片：实时预览、精选模板和演讲者控制台。', slidesNote: '可在浏览器中使用，也有 macOS、Windows 和 Linux 桌面版。', slidesCta: '打开 Slides', slidesDesktop: '桌面版',
+    texName: 'Marpora TeX', texText: '在浏览器里编辑和编译 LaTeX。支持本地目录和 Overleaf 项目，无需安装 TeX。', texNote: '你的 AI 智能体能看到你正在看的文件、选中内容和编译错误。', texCta: '打开 TeX', newBadge: '新', stepsLabel: '工作方式',
+  },
+  'zh-TW': {
+    products: '產品', openApp: '開啟編輯器', heroBadge: '新產品：Marpora TeX，在瀏覽器裡寫 LaTeX', downloadDesktop: '下載桌面版', heroNote: '免費開源 · 無需註冊',
+    family: '兩個編輯器，同一種工作方式。', familyLead: '純文字檔案保存在你自己的裝置上，邊寫邊預覽。讓你的 AI 代理使用同一個資料夾。',
+    slidesName: 'Marpora Slides', slidesText: 'Markdown 與 Marp 簡報：即時預覽、精選範本和簡報者控制台。', slidesNote: '可在瀏覽器中使用，也有 macOS、Windows 和 Linux 桌面版。', slidesCta: '開啟 Slides', slidesDesktop: '桌面版',
+    texName: 'Marpora TeX', texText: '在瀏覽器裡編輯和編譯 LaTeX。支援本機資料夾和 Overleaf 專案，無需安裝 TeX。', texNote: '你的 AI 代理能看到你正在看的檔案、選取內容和編譯錯誤。', texCta: '開啟 TeX', newBadge: '新', stepsLabel: '運作方式',
+  },
+  ja: {
+    products: '製品', openApp: 'エディタを開く', heroBadge: '新登場：Marpora TeX — ブラウザで LaTeX', downloadDesktop: 'デスクトップ版をダウンロード', heroNote: '無料・オープンソース · アカウント不要',
+    family: '2 つのエディタ、ひとつの働き方。', familyLead: 'プレーンテキストのファイルは自分のデバイスに。書きながらプレビュー。AI エージェントも同じフォルダで作業できます。',
+    slidesName: 'Marpora Slides', slidesText: 'ライブプレビュー、テンプレート、発表者コンソールを備えた Markdown / Marp スライド。', slidesNote: 'ブラウザでも、macOS・Windows・Linux のデスクトップ版でも。', slidesCta: 'Slides を開く', slidesDesktop: 'デスクトップ版',
+    texName: 'Marpora TeX', texText: 'ブラウザで LaTeX を編集・コンパイル。ローカルフォルダや Overleaf プロジェクトに対応し、TeX のインストールは不要です。', texNote: '表示中のファイル、選択範囲、コンパイルエラーを AI エージェントと共有できます。', texCta: 'TeX を開く', newBadge: 'NEW', stepsLabel: '使い方',
+  },
+  de: {
+    products: 'Produkte', openApp: 'Editor öffnen', heroBadge: 'Neu: Marpora TeX – LaTeX im Browser', downloadDesktop: 'Desktop-App laden', heroNote: 'Kostenlos und Open Source · Kein Konto nötig',
+    family: 'Zwei Editoren. Eine Arbeitsweise.', familyLead: 'Klartextdateien auf Ihrem eigenen Gerät, mit Vorschau beim Schreiben. Ihr KI-Agent arbeitet im selben Ordner.',
+    slidesName: 'Marpora Slides', slidesText: 'Markdown- und Marp-Folien mit Live-Vorschau, Vorlagen und Referentenansicht.', slidesNote: 'Im Browser oder als Desktop-App für macOS, Windows und Linux.', slidesCta: 'Slides öffnen', slidesDesktop: 'Desktop-App',
+    texName: 'Marpora TeX', texText: 'LaTeX im Browser bearbeiten und kompilieren. Lokale Ordner oder Overleaf-Projekte, ohne TeX-Installation.', texNote: 'Ihr KI-Agent sieht Datei, Auswahl und Kompilierfehler, die Sie gerade vor sich haben.', texCta: 'TeX öffnen', newBadge: 'Neu', stepsLabel: 'So funktioniert es',
+  },
+  ko: {
+    products: '제품', openApp: '편집기 열기', heroBadge: '신규: Marpora TeX — 브라우저에서 LaTeX', downloadDesktop: '데스크톱 앱 다운로드', heroNote: '무료 오픈 소스 · 계정 불필요',
+    family: '두 개의 편집기, 하나의 작업 방식.', familyLead: '일반 텍스트 파일은 내 기기에 두고, 입력하면서 미리 봅니다. AI 에이전트도 같은 폴더에서 작업하세요.',
+    slidesName: 'Marpora Slides', slidesText: '실시간 미리보기, 템플릿, 발표자 콘솔을 갖춘 Markdown·Marp 슬라이드.', slidesNote: '브라우저에서, 또는 macOS·Windows·Linux 데스크톱 앱으로.', slidesCta: 'Slides 열기', slidesDesktop: '데스크톱 앱',
+    texName: 'Marpora TeX', texText: '브라우저에서 LaTeX를 편집하고 컴파일하세요. 로컬 폴더와 Overleaf 프로젝트를 지원하며 TeX 설치가 필요 없습니다.', texNote: 'AI 에이전트가 지금 보고 있는 파일, 선택 영역, 컴파일 오류를 함께 봅니다.', texCta: 'TeX 열기', newBadge: 'NEW', stepsLabel: '작동 방식',
+  },
+  fr: {
+    products: 'Produits', openApp: 'Ouvrir l’éditeur', heroBadge: 'Nouveau : Marpora TeX — LaTeX dans le navigateur', downloadDesktop: 'Télécharger pour ordinateur', heroNote: 'Gratuit et open source · Sans compte',
+    family: 'Deux éditeurs. Une même façon de travailler.', familyLead: 'Des fichiers texte sur votre propre appareil, avec aperçu pendant la frappe. Votre agent IA travaille dans le même dossier.',
+    slidesName: 'Marpora Slides', slidesText: 'Diapositives Markdown et Marp avec aperçu en direct, modèles et console de présentation.', slidesNote: 'Dans le navigateur, ou en application pour macOS, Windows et Linux.', slidesCta: 'Ouvrir Slides', slidesDesktop: 'Application de bureau',
+    texName: 'Marpora TeX', texText: 'Éditez et compilez du LaTeX dans le navigateur. Dossiers locaux ou projets Overleaf, sans installer TeX.', texNote: 'Votre agent IA voit le fichier, la sélection et les erreurs de compilation que vous avez sous les yeux.', texCta: 'Ouvrir TeX', newBadge: 'Nouveau', stepsLabel: 'Fonctionnement',
+  },
+  es: {
+    products: 'Productos', openApp: 'Abrir editor', heroBadge: 'Nuevo: Marpora TeX — LaTeX en el navegador', downloadDesktop: 'Descargar para escritorio', heroNote: 'Gratis y de código abierto · Sin cuenta',
+    family: 'Dos editores. Una forma de trabajar.', familyLead: 'Archivos de texto plano en tu propio dispositivo, con vista previa mientras escribes. Tu agente de IA trabaja en la misma carpeta.',
+    slidesName: 'Marpora Slides', slidesText: 'Diapositivas Markdown y Marp con vista previa en vivo, plantillas y consola de presentador.', slidesNote: 'En el navegador, o como app de escritorio para macOS, Windows y Linux.', slidesCta: 'Abrir Slides', slidesDesktop: 'App de escritorio',
+    texName: 'Marpora TeX', texText: 'Edita y compila LaTeX en el navegador. Carpetas locales o proyectos de Overleaf, sin instalar TeX.', texNote: 'Tu agente de IA ve el archivo, la selección y los errores de compilación que tienes delante.', texCta: 'Abrir TeX', newBadge: 'Nuevo', stepsLabel: 'Cómo funciona',
+  },
+  pt: {
+    products: 'Produtos', openApp: 'Abrir editor', heroBadge: 'Novo: Marpora TeX — LaTeX no navegador', downloadDesktop: 'Baixar para desktop', heroNote: 'Gratuito e open source · Sem conta',
+    family: 'Dois editores. Um jeito de trabalhar.', familyLead: 'Arquivos de texto puro no seu próprio dispositivo, com prévia enquanto você digita. Seu agente de IA trabalha na mesma pasta.',
+    slidesName: 'Marpora Slides', slidesText: 'Slides em Markdown e Marp com prévia ao vivo, modelos e console do apresentador.', slidesNote: 'No navegador, ou como app para macOS, Windows e Linux.', slidesCta: 'Abrir Slides', slidesDesktop: 'App desktop',
+    texName: 'Marpora TeX', texText: 'Edite e compile LaTeX no navegador. Pastas locais ou projetos do Overleaf, sem instalar o TeX.', texNote: 'Seu agente de IA vê o arquivo, a seleção e os erros de compilação que você está vendo.', texCta: 'Abrir TeX', newBadge: 'Novo', stepsLabel: 'Como funciona',
+  },
+}
+for (const [code, strings] of Object.entries(family)) Object.assign(content[code], strings)

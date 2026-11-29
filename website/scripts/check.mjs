@@ -31,3 +31,12 @@ const headers = await readFile(join(root,'_headers'),'utf8')
 assert.ok(headers.includes('/app/*\n  ! Content-Security-Policy'))
 assert.ok(headers.includes("worker-src 'self' blob:"))
 console.log('Online app is built under /app/ with its own static security headers.')
+
+const redirects = await readFile(join(root, '_redirects'), 'utf8')
+for (const path of ['/tex', '/tex/', '/tex/*']) assert.ok(redirects.split('\n').some(line => line.startsWith(`${path} https://tex.marpora.com/ 301`)), `redirect ${path}`)
+for (const loc of locales) {
+  const html = await readFile(join(root, loc.path === '/' ? 'index.html' : `${loc.path.slice(1)}index.html`), 'utf8')
+  assert.ok(html.includes('href="https://tex.marpora.com/"'), `${loc.path} links Marpora TeX`)
+  assert.ok(html.indexOf('class="button primary large"') > 0 && html.indexOf('class="button primary large"') < html.indexOf('class="button secondary large"'), `${loc.path} browser CTA comes first`)
+}
+console.log('/tex redirects to tex.marpora.com and every language links the product family.')
