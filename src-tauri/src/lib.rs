@@ -650,6 +650,8 @@ pub fn run() {
             presenter::presentation_snapshot,
             presenter::presentation_focus,
             presenter::presentation_update,
+            presenter::presentation_ink,
+            presenter::presentation_fullscreen,
             presenter::presentation_action,
             presenter::presentation_ready,
             presenter::presentation_close,

@@ -1,13 +1,14 @@
 import { sanitizeHtml, type RenderedPreview } from './render'
 import { resource } from './files'
 import type { Language } from './i18n'
+import { isInkChange, type InkChange, type InkPages } from './ink'
 
 export interface AudienceDeck { html: string; css: string; titles: string[]; theme: string; aspectRatio: number; fragments: number[] }
 export interface SlidePosition { slide: number; step: number; revision: number }
-export interface AudienceSnapshot { id: string; title: string; language: Language; deck: AudienceDeck; position: SlidePosition }
+export interface AudienceSnapshot { id: string; title: string; language: Language; deck: AudienceDeck; position: SlidePosition; ink?: InkPages }
 export interface PresentationTimer { elapsed: number; startedAt: number | null }
 export interface PresenterSession extends AudienceSnapshot { notes: string[][]; timer: PresentationTimer; ready: boolean }
-export type PresentationAction = { kind: 'next' | 'previous' | 'first' | 'last' | 'end' | 'timer-toggle' | 'timer-reset' } | { kind: 'goto'; slide: number }
+export type PresentationAction = { kind: 'next' | 'previous' | 'first' | 'last' | 'end' | 'timer-toggle' | 'timer-reset' } | { kind: 'goto'; slide: number } | { kind: 'ink'; slide: number; change: InkChange }
 export interface Display { id: string; name: string; width: number; height: number; scaleFactor: number; primary: boolean; current: boolean }
 
 export function reducePosition(fragments: readonly number[], current: SlidePosition, action: PresentationAction): SlidePosition {
@@ -32,7 +33,7 @@ export function formatTime(milliseconds: number): string {
   return `${Math.floor(seconds / 3600) ? `${Math.floor(seconds / 3600)}:` : ''}${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
 }
 export function keyAction(event: KeyboardEvent): PresentationAction | undefined {
-  if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
   const target = (event.target as Element)?.nodeType === 1 ? event.target as Element : null
   if (target?.closest('input,textarea,select,video,audio,[contenteditable="true"]')) return
   if (event.key === ' ' && target?.closest('button')) return
@@ -44,10 +45,11 @@ export function keyAction(event: KeyboardEvent): PresentationAction | undefined 
 }
 export function isAction(value: unknown): value is PresentationAction {
   if (!value || typeof value !== 'object' || !('kind' in value)) return false
+  if (value.kind === 'ink') return 'slide' in value && Number.isInteger(value.slide) && Number(value.slide) >= 0 && 'change' in value && isInkChange(value.change)
   return value.kind === 'goto' ? 'slide' in value && Number.isInteger(value.slide) : ['next', 'previous', 'first', 'last', 'end', 'timer-toggle', 'timer-reset'].includes(String(value.kind))
 }
 export function audienceSnapshot(session: PresenterSession): AudienceSnapshot {
-  return { id: session.id, title: session.title, language: session.language, deck: session.deck, position: session.position }
+  return { id: session.id, title: session.title, language: session.language, deck: session.deck, position: session.position, ink: session.ink }
 }
 
 /** Freeze the rendered deck; only local resources need copying to the audience. */

@@ -3,6 +3,7 @@ import { desktop } from './files'
 import { audienceSnapshot, isAction, preparePresentation, reducePosition, timerAction, type Display, type PresentationAction, type PresenterSession, type AudienceSnapshot } from './presentation'
 import type { RenderedPreview } from './render'
 import type { Language } from './i18n'
+import { changeInk } from './ink'
 
 export async function presentationDisplays(): Promise<Display[]> { return desktop ? invoke('presentation_displays') : [] }
 export interface PresentationOptions { result: RenderedPreview; path: string | null; title: string; language: Language; slide: number; monitorId: string | null }
@@ -45,7 +46,7 @@ export class PresentationHost {
       const deck = await preparePresentation(this.options.result, this.options.path)
       if (this.disposed) return
       const position = { slide: Math.max(0, Math.min(this.options.slide, deck.fragments.length - 1)), step: 0, revision: 0 }
-      this.session = { id: this.id, title: this.options.title, language: this.options.language, deck, position, notes: this.options.result.notes.map(notes => [...notes]), timer: { elapsed: 0, startedAt: null }, ready: false }
+      this.session = { id: this.id, title: this.options.title, language: this.options.language, deck, position, ink: {}, notes: this.options.result.notes.map(notes => [...notes]), timer: { elapsed: 0, startedAt: null }, ready: false }
       if (desktop) await invoke('presentation_open', { snapshot: audienceSnapshot(this.session), monitorId: this.options.monitorId })
       else this.sendSnapshot()
       if (this.disposed) { if (desktop) await invoke('presentation_close', { id: this.id }); return }
@@ -66,6 +67,14 @@ export class PresentationHost {
   action(action: PresentationAction) {
     if (this.disposed || !this.session) return
     if (action.kind === 'end') { void this.stop(); return }
+    if (action.kind === 'ink') {
+      if (!isAction(action) || action.slide >= this.session.deck.fragments.length) return
+      const page = changeInk(this.session.ink?.[action.slide], action.change)
+      this.session = { ...this.session, ink: { ...this.session.ink, [action.slide]: page } }; this.changed(this.session)
+      if (desktop) void invoke('presentation_ink', { id: this.id, slide: action.slide, page }).catch(error => { if (!this.disposed) this.failed(error) })
+      else this.channel?.postMessage({ kind: 'ink', id: this.id, slide: action.slide, page })
+      return
+    }
     if (action.kind === 'timer-toggle' || action.kind === 'timer-reset') {
       if (this.session.ready) { this.session = { ...this.session, timer: timerAction(this.session.timer, action.kind) }; this.changed(this.session) }
       return

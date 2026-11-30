@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::sync::Mutex;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
@@ -32,6 +33,30 @@ pub struct Snapshot {
     language: String,
     deck: Deck,
     position: Position,
+    #[serde(default)]
+    ink: HashMap<usize, InkPage>,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InkStroke {
+    id: String,
+    tool: String,
+    color: String,
+    width: f64,
+    points: Vec<[f64; 2]>,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InkPage {
+    revision: u64,
+    strokes: Vec<InkStroke>,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum InkChange {
+    Stroke { stroke: InkStroke },
+    Remove { id: String },
+    Clear,
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
@@ -41,6 +66,7 @@ pub enum Action {
     First,
     Last,
     Goto { slide: usize },
+    Ink { slide: usize, change: InkChange },
     End,
 }
 #[derive(Clone, Serialize)]
@@ -52,6 +78,12 @@ struct Command {
 struct PositionEvent {
     id: String,
     position: Position,
+}
+#[derive(Clone, Serialize)]
+struct InkEvent {
+    id: String,
+    slide: usize,
+    page: InkPage,
 }
 #[derive(Clone, Serialize)]
 struct Closed {
@@ -111,6 +143,10 @@ fn validate(snapshot: &Snapshot) -> Result<(), String> {
         || !snapshot.deck.aspect_ratio.is_finite()
         || !(0.2..=5.0).contains(&snapshot.deck.aspect_ratio)
         || !valid_position(&snapshot.deck, &snapshot.position)
+        || snapshot
+            .ink
+            .iter()
+            .any(|(slide, page)| *slide >= count || !valid_ink_page(page))
     {
         return Err("MAR_PORA:invalidPresentation".into());
     }
@@ -118,6 +154,86 @@ fn validate(snapshot: &Snapshot) -> Result<(), String> {
 }
 fn valid_position(deck: &Deck, position: &Position) -> bool {
     position.slide < deck.fragments.len() && position.step <= deck.fragments[position.slide]
+}
+fn valid_ink_id(id: &str) -> bool {
+    id.len() == 36 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+}
+fn valid_stroke(stroke: &InkStroke) -> bool {
+    valid_ink_id(&stroke.id)
+        && ["pen", "highlighter"].contains(&stroke.tool.as_str())
+        && ["#ef4444", "#3b82f6", "#facc15", "#ffffff", "#171717"].contains(&stroke.color.as_str())
+        && stroke.width.is_finite()
+        && (1.0..=48.0).contains(&stroke.width)
+        && !stroke.points.is_empty()
+        && stroke.points.len() <= 4096
+        && stroke
+            .points
+            .iter()
+            .flatten()
+            .all(|n| n.is_finite() && (0.0..=1.0).contains(n))
+}
+fn valid_ink_page(page: &InkPage) -> bool {
+    page.strokes.len() <= 100
+        && page.strokes.iter().all(valid_stroke)
+        && page
+            .strokes
+            .iter()
+            .map(|s| &s.id)
+            .collect::<std::collections::HashSet<_>>()
+            .len()
+            == page.strokes.len()
+}
+
+#[tauri::command]
+pub fn presentation_ink(
+    app: tauri::AppHandle,
+    window: WebviewWindow,
+    state: tauri::State<'_, Presentation>,
+    id: String,
+    slide: usize,
+    page: InkPage,
+) -> Result<(), String> {
+    main_only(window.label())?;
+    let mut active = state.0.lock().map_err(|e| e.to_string())?;
+    let session = active
+        .as_mut()
+        .filter(|s| s.snapshot.id == id)
+        .ok_or("MAR_PORA:presentationExpired")?;
+    if slide >= session.snapshot.deck.fragments.len() || !valid_ink_page(&page) {
+        return Err("MAR_PORA:invalidPresentation".into());
+    }
+    if session
+        .snapshot
+        .ink
+        .get(&slide)
+        .is_some_and(|old| old.revision >= page.revision)
+    {
+        return Ok(());
+    }
+    session.snapshot.ink.insert(slide, page.clone());
+    app.emit_to(label(&id), "presentation-ink", InkEvent { id, slide, page })
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn presentation_fullscreen(
+    window: WebviewWindow,
+    state: tauri::State<'_, Presentation>,
+    id: String,
+) -> Result<(), String> {
+    if window.label() != label(&id)
+        || !state
+            .0
+            .lock()
+            .map_err(|e| e.to_string())?
+            .as_ref()
+            .is_some_and(|s| s.snapshot.id == id)
+    {
+        return Err("MAR_PORA:presenterPermission".into());
+    }
+    window
+        .set_fullscreen(!window.is_fullscreen().map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -336,6 +452,20 @@ pub fn presentation_action(
     if !active.as_ref().is_some_and(|s| s.snapshot.id == id) {
         return Err("MAR_PORA:presentationExpired".into());
     }
+    if let Action::Ink { slide, ref change } = action {
+        let count = active
+            .as_ref()
+            .map(|s| s.snapshot.deck.fragments.len())
+            .unwrap_or(0);
+        let valid = match change {
+            InkChange::Stroke { stroke } => valid_stroke(stroke),
+            InkChange::Remove { id } => valid_ink_id(id),
+            InkChange::Clear => true,
+        };
+        if slide >= count || !valid {
+            return Err("MAR_PORA:invalidPresentation".into());
+        }
+    }
     app.emit_to("main", "presentation-command", Command { id, action })
         .map_err(|e| e.to_string())
 }
@@ -445,6 +575,33 @@ pub fn window_destroyed(window: &tauri::Window) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ink_rejects_invalid_geometry_and_non_palette_colors() {
+        let mut stroke = InkStroke {
+            id: "11111111-1111-4111-8111-111111111111".into(),
+            tool: "pen".into(),
+            color: "#ef4444".into(),
+            width: 4.0,
+            points: vec![[0.2, 0.3], [0.8, 0.3]],
+        };
+        assert!(valid_stroke(&stroke));
+        stroke.points[0][0] = f64::NAN;
+        assert!(!valid_stroke(&stroke));
+        stroke.points[0][0] = 1.1;
+        assert!(!valid_stroke(&stroke));
+        stroke.points[0][0] = 0.2;
+        stroke.color = "url(https://example.com)".into();
+        assert!(!valid_stroke(&stroke));
+        stroke.color = "#ef4444".into();
+        assert!(!valid_ink_page(&InkPage {
+            revision: 1,
+            strokes: vec![stroke.clone(), stroke]
+        }));
+        assert!(valid_ink_page(&InkPage {
+            revision: 2,
+            strokes: vec![]
+        }));
+    }
     fn deck() -> Deck {
         Deck {
             html: "<div></div>".into(),

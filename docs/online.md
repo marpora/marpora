@@ -10,6 +10,12 @@ Under [Cloudflare's current Static Assets billing](https://developers.cloudflare
 
 Markdown workspaces (including pasted images embedded in Markdown) are saved to IndexedDB on that device. Downloads are copies and do not delete the browser workspace. An exclusive browser Web Lock allows only one editor tab to autosave that workspace; other tabs can edit/download with a visible autosave-paused notice. Closing the original editor and reloading grants ownership. Unsupported/blocked storage never overwrites the saved workspace. The app warns if browser storage is blocked, full or otherwise unavailable. Private browsing, clearing site data, browser eviction and device loss can remove work: download Markdown or standalone HTML for a lasting copy. PDF/HTML viewer tabs are not restored. Folder selection is read-only and session-scoped; reselect folders after reload to resolve linked local assets. There is no account, cross-device sync or hosted sharing link. User-authored remote media can still connect directly to its host; export depends on that host allowing browser fetches.
 
+## Presentation annotations
+
+The pen, highlighter and eraser overlay the current slide in both presenter and audience windows. Normalized slide coordinates preserve alignment across aspect ratios, window sizes and displays. The browser uses the existing session BroadcastChannel; desktop windows use validated native presentation commands and events. Revisions are tracked per slide so stale updates cannot replace newer ink. The host retains ink only in memory until the session ends; it is never added to Markdown, exports or browser workspace storage. Audience snapshots contain no speaker notes.
+
+Choose Pointer to interact with slide media. P/H/E/V select tools, and Escape returns an active drawing tool to Pointer before another Escape ends the presentation. The audience toolbar also toggles fullscreen, with a nonfatal message if the browser denies the request.
+
 ## Build, test, deploy
 
 ```sh

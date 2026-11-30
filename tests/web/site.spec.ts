@@ -5,6 +5,31 @@ const platforms = JSON.parse(readFileSync('release/platforms.json', 'utf8')) as 
 const latest = 'https://github.com/marpora/marpora/releases/latest'
 const api = 'https://api.github.com/repos/marpora/marpora/releases/latest'
 
+test('template gallery stays on one row and scrolls by buttons, keyboard and narrow layouts', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('#templates h2')).toHaveText('Start with a template.')
+  const gallery = page.locator('#template-gallery')
+  const geometry = await gallery.locator('.template').evaluateAll(cards => cards.map(c => c.getBoundingClientRect().top))
+  expect(Math.max(...geometry) - Math.min(...geometry)).toBeLessThan(1)
+  await expect(page.getByRole('button', { name: 'Previous template', exact: true })).toBeDisabled()
+  const start = await gallery.evaluate(el => el.scrollLeft)
+  const distance = await gallery.evaluate(el => el.querySelector('.template')!.getBoundingClientRect().width + parseFloat(getComputedStyle(el).columnGap))
+  await page.getByRole('button', { name: 'Next template', exact: true }).click()
+  await expect.poll(() => gallery.evaluate(el => el.scrollLeft)).toBeCloseTo(start + distance, 0)
+  await gallery.focus()
+  // Let the first smooth scroll settle before testing the keyboard command.
+  await expect(page.getByRole('button', { name: 'Previous template', exact: true })).toBeEnabled()
+  await gallery.evaluate(el => el.scrollTo({ left: 0, behavior: 'instant' }))
+  await expect(page.getByRole('button', { name: 'Previous template', exact: true })).toBeDisabled()
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(() => gallery.evaluate(el => el.scrollLeft)).toBeCloseTo(start + distance, 0)
+  await gallery.evaluate(el => el.scrollTo({ left: el.scrollWidth, behavior: 'instant' }))
+  await expect(page.getByRole('button', { name: 'Next template', exact: true })).toBeDisabled()
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await gallery.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
+})
+
 test('all four stable download links resolve a future release without rebuilding the website', async ({ page }) => {
   const version = '9.8.7'
   const assets = platforms.map(p => ({ name: p.installer.replace('{version}', version), state: 'uploaded', size: 1024,

@@ -162,7 +162,14 @@ nav > a:not(.button):hover { background: var(--color-paper-3); color: var(--colo
 /* Templates */
 .split-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; gap: var(--gap-columns); }
 .split-head p { margin-bottom: var(--space-sm); font-size: var(--text-lead); }
-.template-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px var(--gap-columns); }
+.template-controls { display: flex; justify-content: flex-end; gap: 8px; margin-top: -12px; margin-bottom: 12px; }
+.template-controls[hidden] { display: none; }
+.template-controls button { width: 42px; height: 42px; border: 1px solid var(--color-rule); border-radius: 50%; background: var(--color-surface); color: var(--color-ink); font-size: 22px; cursor: pointer; }
+.template-controls button:hover { background: var(--color-paper-2); }
+.template-controls button:disabled { opacity: .3; cursor: default; }
+.template-grid { display: grid; grid-auto-flow: column; grid-auto-columns: clamp(280px, 38vw, 440px); gap: 24px; overflow-x: auto; overscroll-behavior-inline: contain; scroll-snap-type: x mandatory; scrollbar-width: thin; padding: 12px 4px 24px; margin-inline: -4px; }
+.template-grid:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; }
+.template-grid .template { scroll-snap-align: start; min-width: 0; }
 .template { display: block; text-decoration: none; }
 .template-media { display: block; overflow: hidden; border-radius: var(--radius-md); border: 1px solid var(--color-rule); box-shadow: var(--shadow-sm); transition: box-shadow var(--dur-short) ease, transform var(--dur-short) var(--ease-out); }
 .template img { display: block; width: 100%; height: auto; transition: transform var(--dur-long) var(--ease-out); }
@@ -240,7 +247,8 @@ details:not([open]) > p { display: none; }
   .button.large { width: 100%; }
   .window { border-radius: var(--radius-md); }
   .window figcaption { font-size: 13px; }
-  .template-grid, .platform-downloads { grid-template-columns: minmax(0, 1fr); }
+  .template-grid { grid-auto-columns: 86%; gap: 16px; }
+  .platform-downloads { grid-template-columns: minmax(0, 1fr); }
   .moments li { padding: var(--space-md); grid-template-columns: 34px minmax(0, 1fr); }
   .moments li::before { width: 34px; height: 34px; }
   .folder-example { padding: 24px; font-size: 15px; }

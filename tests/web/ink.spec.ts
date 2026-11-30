@@ -1,0 +1,98 @@
+import { expect, test, type Page } from '@playwright/test'
+import { mkdirSync } from 'node:fs'
+
+async function start(page: Page) {
+  await page.goto('./')
+  await page.getByRole('button', { name: 'Source', exact: true }).click()
+  await page.getByRole('button', { name: 'Editor and preview', exact: true }).click()
+  await page.getByRole('textbox', { name: 'Markdown editor' }).fill('---\nmarp: true\nsize: 4:3\n---\n# Annotate this idea\n\n<!-- PRIVATE INSTRUCTOR NOTE -->\n\n---\n# A fresh slide\n\n---\n# The last slide')
+  await expect(page.getByTestId('slide-counter')).toHaveText('1/3')
+  await page.getByRole('button', { name: 'Present', exact: true }).click()
+  const popup = page.waitForEvent('popup')
+  await page.getByRole('button', { name: 'Start presentation', exact: true }).click()
+  const audience = await popup
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeEnabled()
+  return audience
+}
+async function draw(page: Page, tool = 'Pen (P)') {
+  await page.getByRole('button', { name: tool, exact: true }).click()
+  const bounds = (await page.getByTestId('ink-surface').boundingBox())!
+  await page.mouse.move(bounds.x + bounds.width * .2, bounds.y + bounds.height * .35)
+  await page.mouse.down()
+  await page.mouse.move(bounds.x + bounds.width * .65, bounds.y + bounds.height * .35, { steps: 12 })
+  await page.mouse.up()
+}
+const paths = (page: Page) => page.getByTestId('ink-surface').locator('path[data-ink-id]')
+
+test('ink synchronizes in both directions, survives resize and reconnect, stays with its slide, and never changes the document', async ({ page }) => {
+  const audience = await start(page)
+  await draw(page)
+  await expect(paths(audience)).toHaveCount(1)
+  expect(await paths(page).first().getAttribute('d')).toBe(await paths(audience).first().getAttribute('d'))
+  const initial = await paths(audience).first().getAttribute('d')
+  if (await audience.evaluate(() => document.fullscreenEnabled)) {
+    await audience.bringToFront()
+    await audience.getByRole('button', { name: 'Toggle fullscreen', exact: true }).click()
+    // Chromium can deny fullscreen in automated popup windows. Both a real
+    // transition and a nonfatal permission error must preserve the annotations.
+    await expect.poll(() => audience.evaluate(() => document.fullscreenElement ? 'fullscreen' : document.querySelector('.fullscreen-error')?.textContent ? 'denied' : 'pending')).not.toBe('pending')
+    await expect(paths(audience)).toHaveAttribute('d', initial!)
+    if (await audience.evaluate(() => !!document.fullscreenElement)) {
+      await audience.getByRole('button', { name: 'Toggle fullscreen', exact: true }).click()
+      await expect.poll(() => audience.evaluate(() => !!document.fullscreenElement)).toBe(false)
+    } else await expect(audience.locator('.fullscreen-error')).toBeVisible()
+  }
+  await audience.setViewportSize({ width: 640, height: 900 })
+  await expect(paths(audience)).toHaveAttribute('d', initial!)
+  const rect = (await audience.getByTestId('ink-surface').boundingBox())!
+  expect(rect.width / rect.height).toBeCloseTo(4 / 3, 2)
+  await audience.keyboard.press('ArrowRight')
+  await expect(paths(audience)).toHaveCount(0)
+  await draw(audience, 'Highlighter (H)')
+  await expect(paths(page)).toHaveCount(1)
+  await expect(paths(page)).toHaveAttribute('opacity', '0.35')
+  await audience.getByRole('button', { name: 'Pointer (V)', exact: true }).click()
+  await audience.keyboard.press('ArrowLeft')
+  await expect(paths(audience)).toHaveAttribute('d', initial!)
+  await audience.reload()
+  await expect(paths(audience)).toHaveAttribute('d', initial!)
+  expect(await audience.getByTitle('Audience slide').getAttribute('srcdoc')).not.toContain('PRIVATE INSTRUCTOR NOTE')
+  mkdirSync('output/presentation', { recursive: true })
+  await audience.screenshot({ path: `output/presentation/ink-${test.info().project.name || 'chromium'}.png` })
+  await audience.keyboard.press('p')
+  await audience.keyboard.press('Escape')
+  await expect(audience.getByRole('button', { name: 'Pointer (V)', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('presenter')).toBeVisible()
+  await audience.keyboard.press('Escape')
+  await expect(page.getByTestId('presenter')).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: 'Markdown editor' })).toContainText('PRIVATE INSTRUCTOR NOTE')
+  await expect(page.getByRole('textbox', { name: 'Markdown editor' })).not.toContainText('data-ink-id')
+})
+
+test('eraser, undo and clear are synchronized and a new presentation starts without ink', async ({ page }) => {
+  const audience = await start(page)
+  await draw(audience)
+  await expect(paths(page)).toHaveCount(1)
+  await audience.getByRole('button', { name: 'Eraser (E)', exact: true }).click()
+  const bounds = (await audience.getByTestId('ink-surface').boundingBox())!
+  await audience.mouse.click(bounds.x + bounds.width * .45, bounds.y + bounds.height * .35)
+  await expect(paths(page)).toHaveCount(0)
+  await draw(page)
+  await draw(page, 'Highlighter (H)')
+  await expect(paths(audience)).toHaveCount(2)
+  await audience.getByRole('button', { name: 'Undo stroke', exact: true }).click()
+  await expect(paths(page)).toHaveCount(1)
+  await audience.getByRole('button', { name: 'Clear this slide', exact: true }).click()
+  await expect(paths(page)).toHaveCount(0)
+  await draw(audience)
+  await expect(paths(page)).toHaveCount(1)
+  await page.getByRole('button', { name: 'End presentation', exact: false }).click()
+  await expect(page.getByTestId('presenter')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Present', exact: true }).click()
+  const popup = page.waitForEvent('popup')
+  await page.getByRole('button', { name: 'Start presentation', exact: true }).click()
+  const next = await popup
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeEnabled()
+  await expect(paths(next)).toHaveCount(0)
+  await next.close()
+})
