@@ -24,10 +24,18 @@ export function normalizeLanguage(value: string | null | undefined): Language | 
   if (!value) return null
   if (isLanguage(value)) return value
   const lower = value.trim().toLowerCase()
-  if (lower === 'zh-tw' || lower === 'zh-hant' || lower === 'zh-hk') return 'zh-TW'
-  if (lower === 'zh-cn' || lower === 'zh-hans') return 'zh'
-  const match = languageList.find(item => item.code.toLowerCase() === lower)
+  if (/^zh-(tw|hant|hk|mo)(-|$)/.test(lower)) return 'zh-TW'
+  if (/^zh-(cn|hans|sg)(-|$)/.test(lower)) return 'zh'
+  const match = languageList.find(item => item.code.toLowerCase() === lower.split('-')[0])
   return match ? match.code : null
+}
+
+export function browserLanguage(preferred: readonly string[] = typeof navigator === 'undefined' ? [] : navigator.languages?.length ? navigator.languages : [navigator.language]): Language {
+  for (const value of preferred) {
+    const language = normalizeLanguage(value)
+    if (language) return language
+  }
+  return 'en'
 }
 
 export function htmlLang(language: Language): string {

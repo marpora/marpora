@@ -1,5 +1,6 @@
 import { chromium } from '@playwright/test'
-import { existsSync, mkdirSync, writeFileSync, copyFileSync } from 'node:fs'
+import { readFileSync, existsSync, mkdirSync, writeFileSync, copyFileSync } from 'node:fs'
+const templateIds = JSON.parse(readFileSync('templates/builtins.json', 'utf8'))
 const executablePath = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const browser = await chromium.launch({ ...(existsSync(executablePath) ? { executablePath } : {}) })
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
@@ -8,7 +9,7 @@ await page.goto(process.env.MARPORA_TEST_URL || 'http://127.0.0.1:1420')
 await page.getByRole('button', { name: 'Templates', exact: true }).click()
 const findings = []
 mkdirSync('output/templates', { recursive: true })
-for (const name of ['Orbit', 'Chalk', 'Thesis', 'Brief', 'Lecture', 'Nordic', 'Mono']) {
+for (const name of templateIds.map(id => JSON.parse(readFileSync(`templates/${id}/manifest.json`, 'utf8')).name.en)) {
   await page.getByRole('dialog').getByRole('button', { name, exact: true }).click()
   await page.getByTestId('template-counter').filter({ hasText: '1 / 7' }).waitFor()
   const surface = page.getByTitle('Template preview'), frame = surface.contentFrame()
@@ -35,4 +36,4 @@ await page.screenshot({ path: 'docs/screenshots/templates.png' })
 writeFileSync('output/templates/layout.json', JSON.stringify(findings, null, 2))
 console.log(JSON.stringify(findings.filter(slide => slide.width > slide.clientWidth + 1 || slide.height > slide.clientHeight + 1), null, 2))
 await browser.close()
-for (const name of ['orbit','chalk','thesis','brief','lecture','nordic','mono']) copyFileSync(`output/templates/${name}-1.png`, `templates/${name}/cover.png`)
+for (const name of templateIds) copyFileSync(`output/templates/${name}-1.png`, `templates/${name}/cover.png`)

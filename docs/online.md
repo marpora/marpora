@@ -1,6 +1,6 @@
 # Marpora Online
 
-The browser app lives at `https://marpora.com/app/`; `?lang=zh` selects Chinese. The same Svelte editor, Marp renderer, themes, media tools, exports and presenter are used by the desktop app. A `web` Vite build enables browser-specific onboarding and persistence; it is not a second editor implementation.
+The browser app lives at `https://marpora.com/app/`; `?lang=zh` selects Chinese. Language selection uses an explicit `lang` entry first, then a valid saved browser preference, then the first supported browser language (including region variants), with English as the fallback. A stored Spanish choice affects only that browser profile. The same Svelte editor, Marp renderer, themes, media tools, exports and presenter are used by the desktop app. A `web` Vite build enables browser-specific onboarding and persistence; it is not a second editor implementation.
 
 ## Cost and data boundary
 
@@ -22,7 +22,7 @@ npm --prefix website run deploy -- --dry-run
 npm --prefix website run deploy
 ```
 
-`npm run build:web` builds `dist-web/` with base `/app/`. The website build copies it into `website/dist/app/`; the existing assets-only Cloudflare build output combines it with the marketing pages. No SPA fallback is enabled at the site root: `/app/` and its audience query strings load the editor while missing marketing paths remain 404s. Both language landing pages link to the browser editor and retain all desktop downloads.
+`npm run build:web` builds `dist-web/` with base `/app/`. The website build copies it into `website/dist/app/`; the existing assets-only Cloudflare build output combines it with the marketing pages. No SPA fallback is enabled at the site root: `/app/` and its audience query strings load the editor while missing marketing paths remain 404s. All nine language landing pages link to the browser editor and retain all desktop downloads.
 
 `playwright.web.config.ts` exercises the production build under the real `/app/` subpath, with Cloudflare-equivalent headers, on Chromium and WebKit. It checks editing, live slides, browser workspace recovery after download, blocked storage, audience privacy/navigation, standalone HTML, PDF viewing/local print and phone layout. The website CI installs both sets of npm dependencies and runs these tests. The static preview server reproduces ordered `_headers` detach semantics, so a duplicate restrictive site CSP cannot silently break the app.
 

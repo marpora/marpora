@@ -388,7 +388,12 @@
       })().then(stored => {
         const drafts = restoreDrafts(stored)
         if (drafts.length) { tabs = drafts; activeId = drafts.find(tab => tab.id === (stored as { activeId?: string })?.activeId)?.id || drafts[0].id; recovered = true }
-      }).catch(() => browserStorageError = true).finally(() => initialized = true)
+      }).catch(() => browserStorageError = true).finally(() => {
+        initialized = true
+        const template = new URLSearchParams(location.search).get('template')
+        const pack = builtins.find(item => item.id === `marpora/${template}`)
+        if (pack) { templateInitial = pack.id; templatesOpen = true }
+      })
     } else {
       try {
         const stored = JSON.parse(localStorage.getItem(draftKey) || 'null')

@@ -25,10 +25,10 @@ section {
   width: 1280px;
   height: 720px;
   font-family: Helvetica, "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
-  font-size: 26px;
-  line-height: 1.35;
+  font-size: 32px;
+  line-height: 1.2;
   color: var(--gray);
-  padding: 72px 105px 56px;
+  padding: 120px 115px 56px;
   place-content: start !important;
   background:
     linear-gradient(to right,
@@ -45,7 +45,7 @@ h1, h2 {
   letter-spacing: -0.2px;
 }
 h1 { font-size: 52px; margin: 0 0 18px; }
-h2 { font-size: 44px; margin: 0 0 30px; line-height: 1.15; border: none; padding: 0; }
+h2 { font-size: 52px; margin: 0 0 40px; line-height: 1.15; border: none; padding: 0; }
 h2::after {
   content: "";
   display: block;
@@ -66,8 +66,11 @@ p { margin: 0 0 14px; }
 strong { color: var(--navy); }
 em { color: var(--red); font-style: normal; font-weight: 600; }
 ul, ol { margin: 4px 0 12px; padding-left: 1.1em; }
-li { margin: 5px 0; }
+li { margin: 12px 0; }
 li::marker { color: var(--gray); }
+/* Match the PowerPoint body: unmarked main points, indented bullet details. */
+section > ul { list-style: none; padding-left: 0; }
+section > ul ul { list-style: disc; }
 ul:has(> li > h3:first-child) { padding-left: 0; margin: 0; }
 li:has(> h3:first-child) { list-style: none; margin: 0; }
 li:has(> h3:first-child) > ul { list-style: disc; }

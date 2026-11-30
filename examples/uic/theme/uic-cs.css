@@ -26,10 +26,10 @@ section {
   width: 1280px;
   height: 720px;
   font-family: Helvetica, "Helvetica Neue", Arial, sans-serif;
-  font-size: 26px;
-  line-height: 1.35;
+  font-size: 32px;
+  line-height: 1.2;
   color: var(--uic-gray);
-  padding: 72px 105px 56px;
+  padding: 120px 115px 56px;
   /* the default theme centers content vertically; the pptx anchors titles at the top */
   place-content: start !important;
   /* UIC stripe: navy | sky | red | gold, each 140 x 20 px, bottom-left */
@@ -49,7 +49,7 @@ h1, h2 {
   letter-spacing: -0.2px;
 }
 h1 { font-size: 52px; margin: 0 0 18px; }
-h2 { font-size: 44px; margin: 0 0 30px; line-height: 1.15; border: none; padding: 0; }
+h2 { font-size: 52px; margin: 0 0 40px; line-height: 1.15; border: none; padding: 0; }
 /* the short cyan bar under every slide title */
 h2::after {
   content: "";
@@ -72,8 +72,11 @@ p { margin: 0 0 14px; }
 strong { color: var(--uic-navy); }
 em { color: var(--uic-red); font-style: normal; font-weight: 600; }
 ul, ol { margin: 4px 0 12px; padding-left: 1.1em; }
-li { margin: 5px 0; }
+li { margin: 12px 0; }
 li::marker { color: var(--uic-gray); }
+/* Match the PowerPoint body: unmarked main points, indented bullet details. */
+section > ul { list-style: none; padding-left: 0; }
+section > ul ul { list-style: disc; }
 /* "* ### Heading" + indented bullets = one click-to-reveal group;
    drop the outer bullet/indent so it looks like a plain heading + list */
 ul:has(> li > h3:first-child) { padding-left: 0; margin: 0; }

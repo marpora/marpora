@@ -8,10 +8,10 @@ async function readDownload(page: Page, action: () => Promise<unknown>): Promise
   return Buffer.concat(chunks)
 }
 
-test('four distinct templates preview all slides, preserve source and export with their theme', async ({ page }) => {
+test('all seven templates preview all slides, preserve source and export with their theme', async ({ page }) => {
   await page.goto('/'); await library(page)
   const dialog = page.getByRole('dialog')
-  for (const name of ['Orbit', 'Chalk', 'Thesis', 'Brief']) {
+  for (const name of ['Orbit', 'Chalk', 'Thesis', 'Brief', 'Lecture', 'Nordic', 'Mono']) {
     await dialog.getByRole('button', { name, exact: true }).click()
     await expect(page.getByTestId('template-counter')).toHaveText('1 / 7')
     const frame = page.getByTitle('Template preview').contentFrame()

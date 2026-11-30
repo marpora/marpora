@@ -2,21 +2,21 @@ import { cp, mkdir, readFile, writeFile, rm } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { resolve, join } from 'node:path'
 import { content, locales } from '../content.mjs'
-import { releasePlatforms } from '../../scripts/platforms.mjs'
+import { platforms } from '../../scripts/platforms.mjs'
 const root = fileURLToPath(new URL('../', import.meta.url)), repo = resolve(root, '..'), out = join(root, 'dist')
 await rm(out, { recursive: true, force: true })
 for (const loc of locales) if (loc.path !== '/') await mkdir(join(out, loc.path.slice(1)), { recursive: true })
 await cp(join(root, 'public'), out, { recursive: true })
 await cp(join(repo, 'brand/mark.svg'), join(out, 'assets/mark.svg'))
 for (const [from, to] of [['docs/screenshots/ai-workspace-detail.png', 'workspace.png'], ['docs/screenshots/presenter.png', 'presenter.png']]) await cp(join(repo, from), join(out, 'assets', to))
-for (const pack of ['orbit', 'chalk', 'thesis', 'brief']) await cp(join(repo, 'templates', pack, 'cover.png'), join(out, 'assets', `${pack}.png`))
+const templateIds = JSON.parse(await readFile(join(repo, 'templates/builtins.json'), 'utf8'))
+const packs = await Promise.all(templateIds.map(async id => ({ directory: id, ...JSON.parse(await readFile(join(repo, 'templates', id, 'manifest.json'), 'utf8')) })))
+for (const pack of templateIds) await cp(join(repo, 'templates', pack, 'cover.png'), join(out, 'assets', `${pack}.png`))
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
-const { version } = JSON.parse(await readFile(join(repo, 'package.json'), 'utf8'))
-if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Website downloads require a stable application version')
-const release = `https://github.com/marpora/marpora/releases/tag/v${version}`
-const assetBase = `https://github.com/marpora/marpora/releases/download/v${version}`
-const downloads = releasePlatforms(version)
-const checksum = `${assetBase}/SHA256SUMS.txt`
+const release = 'https://github.com/marpora/marpora/releases/latest'
+const downloads = platforms()
+const checksum = `${release}/download/SHA256SUMS.txt`
+const localized = (value, language) => value[language] ?? value.en
 const alternates = locales.map(loc => `<link rel="alternate" hreflang="${loc.lang}" href="https://marpora.com${loc.path}">`).join('') + '<link rel="alternate" hreflang="x-default" href="https://marpora.com/">'
 
 // Inline SVG icons (allowed by the site's CSP: no external requests, no style attributes).
@@ -42,17 +42,23 @@ function render(c, loc) {
 <a class="hero-badge" href="${texUrl}"><span class="badge">${escape(c.newBadge)}</span><span>${c.heroBadge}</span>${icons.arrow}</a>
 <h1>${c.headline}</h1><p class="hero-lead">${c.lead}</p>
 <div class="actions"><a class="button primary large" href="${appUrl}">${c.tryOnline}${icons.arrow}</a><a class="button secondary large" href="#download">${icons.download}${c.downloadDesktop}</a></div>
-<p class="release-info">${c.heroNote} · v${version} · ${c.platformSummary} <a href="${release}">${c.releaseNotes}</a></p>
+<p class="release-info">${c.heroNote} · ${c.platformSummary} <a href="${release}">${c.releaseNotes}</a></p>
 <figure class="window" data-slot="hero" data-kind="product" data-alt="${escape(c.caption)}"><div class="window-bar" aria-hidden="true"><span></span><span></span><span></span></div><a href="/assets/workspace.png" aria-label="${escape(c.caption)}"><img src="/assets/workspace.png" alt="${escape(c.caption)}" width="1440" height="470" fetchpriority="high"></a><figcaption data-keep><span>${c.caption}</span><a class="text-link" href="/assets/workspace.png">${c.fullSize}</a></figcaption></figure>
 </div></section>
 <section id="products" class="products container"><div class="section-head centered"><h2>${c.family}</h2><p>${c.familyLead}</p></div><div class="product-grid">${product('slides', c.slidesName, c.slidesText, c.slidesNote, appUrl, c.slidesCta, `<a class="text-link" href="#download">${c.slidesDesktop}</a>`)}${product('tex', c.texName, c.texText, c.texNote, texUrl, c.texCta, `<a class="text-link" href="https://github.com/marpora/tex">GitHub</a>`)}</div></section>
 <section id="workflow" class="workflow container"><div class="section-head"><p class="eyebrow">${c.stepsLabel}</p><h2>${c.workflow}</h2><p>${c.workflowLead}</p></div><div class="workflow-grid"><ol class="moments">${c.moments.map(([title, text]) => `<li><h3>${title}</h3><p>${text}</p></li>`).join('')}</ol><figure class="brief code-card"><figcaption><span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>${c.example}</figcaption><pre>${escape(c.brief)}</pre></figure></div></section>
-<section id="templates" class="templates container"><div class="section-head split-head"><h2>${c.templates}</h2><div><p>${c.templatesLead}</p><a class="text-link" href="https://github.com/marpora/marpora/blob/main/templates/README.md">${c.templateLink}</a></div></div><div class="template-grid">${c.packs.map(([name, text]) => `<a class="template" href="https://github.com/marpora/marpora/tree/main/templates/${name.toLowerCase()}"><span class="template-media"><img src="/assets/${name.toLowerCase()}.png" alt="${escape(name)}" width="1280" height="720" loading="lazy"></span><h3>${name}</h3><p>${text}</p></a>`).join('')}</div></section>
+<section id="templates" class="templates container"><div class="section-head split-head"><h2>${escape(c.templates.replace('{count}', packs.length))}</h2><div><p>${c.templatesLead}</p><a class="text-link" href="https://github.com/marpora/marpora/blob/main/templates/README.md">${c.templateLink}</a></div></div><div class="template-grid">${packs.map(pack => `<a class="template" href="${appUrl}${loc.appQuery ? '&amp;' : '?'}template=${pack.directory}"><span class="template-media"><img src="/assets/${pack.directory}.png" alt="${escape(localized(pack.name, loc.code))}" width="1280" height="720" loading="lazy"></span><h3>${escape(localized(pack.name, loc.code))}</h3><p>${escape(localized(pack.description, loc.code))}</p></a>`).join('')}</div></section>
 <section class="ownership"><div class="container ownership-grid"><div><h2>${c.ownership}</h2><p class="lead">${c.ownershipLead}</p><p>${c.ownershipText}</p></div><pre class="folder-example code-card">${escape(c.folder)}</pre></div></section>
 <section class="faq container"><h2>${c.questions}</h2><div class="questions">${c.faq.map(([question, answer]) => `<details><summary>${question}</summary><p>${answer}</p></details>`).join('')}</div></section>
-<section id="download" class="download container"><div class="download-card"><div><h2>${c.close}</h2><p>${c.closeLead}</p><div class="platform-downloads">${downloads.map(p => `<a class="platform" href="${assetBase}/${p.installer}">${icons.download}<span><strong>${escape(p.label[loc.code] ?? p.label.en)}</strong><small>${escape(c.requirements[p.kind])}</small></span></a>`).join('')}</div><p class="update-detail">${c.updateDetail}</p><div class="download-links"><a class="text-link" href="${release}">${c.releaseNotes} v${version}</a><a class="text-link" href="${checksum}">${c.checksums}</a><a class="text-link" href="${appUrl}">${c.tryOnline}</a></div></div><figure data-slot="presenter" data-kind="product" data-alt="${escape(c.presenterAlt)}"><a href="/assets/presenter.png"><img src="/assets/presenter.png" width="1440" height="960" alt="${escape(c.presenterAlt)}" loading="lazy"></a><figcaption data-keep><a class="text-link" href="/assets/presenter.png">${c.fullSize}</a></figcaption></figure></div></section></main>
+<section id="download" class="download container"><div class="download-card"><div><h2>${c.close}</h2><p>${c.closeLead}</p><div class="platform-downloads">${downloads.map(p => `<a class="platform" href="${loc.path}download/${p.id}/">${icons.download}<span><strong>${escape(p.label[loc.code] ?? p.label.en)}</strong><small>${escape(c.requirements[p.kind])}</small></span></a>`).join('')}</div><p class="update-detail">${c.updateDetail}</p><div class="download-links"><a class="text-link" href="${release}">${c.releaseNotes}</a><a class="text-link" href="${checksum}">${c.checksums}</a><a class="text-link" href="${appUrl}">${c.tryOnline}</a></div></div><figure data-slot="presenter" data-kind="product" data-alt="${escape(c.presenterAlt)}"><a href="/assets/presenter.png"><img src="/assets/presenter.png" width="1440" height="960" alt="${escape(c.presenterAlt)}" loading="lazy"></a><figcaption data-keep><a class="text-link" href="/assets/presenter.png">${c.fullSize}</a></figcaption></figure></div></section></main>
 <footer class="container site-footer"><div><a class="wordmark" href="${loc.path}"><img src="/assets/mark.svg" width="24" height="24" alt="">Marpora</a><p>${c.footer}</p></div><div class="footer-links"><a href="${appUrl}">${c.slidesName}</a><a href="${texUrl}">${c.texName}</a><a href="https://github.com/marpora/marpora#readme">${c.docs}</a><a href="https://github.com/marpora/marpora/issues">${c.issues}</a><a href="https://github.com/marpora/marpora/blob/main/LICENSE">MIT</a></div><p class="footer-note">${c.privacy}<br>${c.independence}</p></footer>
 <script src="/slots.js" defer></script></body></html>`
+}
+for (const loc of locales) for (const platform of downloads) {
+  const c = content[loc.code]
+  const directory = join(out, loc.path.slice(1), 'download', platform.id)
+  await mkdir(directory, { recursive: true })
+  await writeFile(join(directory, 'index.html'), `<!doctype html><html lang="${loc.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escape(c.download)} — ${escape(platform.label.en)}</title><link rel="stylesheet" href="/style.css"><script src="/download.js" defer></script></head><body data-installer="${escape(platform.installer)}"><main class="container error-page"><h1>${escape(c.download)}</h1><p>${escape(platform.label[loc.code] ?? platform.label.en)}</p><p id="download-status" role="status"></p><p><a id="download-fallback" href="${release}">${escape(c.releaseNotes)} ↗</a></p><p><a href="${loc.path}#download">Marpora</a></p></main></body></html>`)
 }
 for (const loc of locales) await writeFile(join(out, loc.path === '/' ? 'index.html' : `${loc.path.slice(1)}index.html`), render(content[loc.code], loc))
 await writeFile(join(out, 'robots.txt'), 'User-agent: *\nAllow: /\nSitemap: https://marpora.com/sitemap.xml\n')

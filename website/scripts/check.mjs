@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { releasePlatforms } from '../../scripts/platforms.mjs'
+import { platforms } from '../../scripts/platforms.mjs'
 import { locales } from '../content.mjs'
 import { readFile, stat } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
-const { version } = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'))
+const templateIds = JSON.parse(await readFile(new URL('../../templates/builtins.json', import.meta.url), 'utf8'))
 const root = fileURLToPath(new URL('../dist/', import.meta.url))
 for (const loc of locales) {
   const path = loc.path === '/' ? 'index.html' : `${loc.path.slice(1)}index.html`
@@ -17,8 +17,20 @@ for (const loc of locales) {
   for (const match of html.matchAll(/(?:src|href)="(\/[^"#]*)"/g)) {
     const item = join(root, match[1].split('?')[0]); assert.ok((await stat(item)).isFile() || (await stat(item)).isDirectory(), match[1])
   }
-  for (const asset of [...releasePlatforms(version).map(p => p.installer), 'SHA256SUMS.txt']) assert.ok(html.includes(`https://github.com/marpora/marpora/releases/download/v${version}/${asset}`), asset)
-  assert.ok(html.includes(`https://github.com/marpora/marpora/releases/tag/v${version}`))
+  for (const platform of platforms()) {
+    const href = `${loc.path}download/${platform.id}/`
+    assert.ok(html.includes(`href="${href}"`), `${path} stable download ${platform.id}`)
+    const landing = await readFile(join(root, href, 'index.html'), 'utf8')
+    assert.ok(landing.includes(`data-installer="${platform.installer}"`))
+    assert.ok(landing.includes('https://github.com/marpora/marpora/releases/latest'))
+  }
+  assert.ok(html.includes('https://github.com/marpora/marpora/releases/latest/download/SHA256SUMS.txt'))
+  assert.ok(!html.includes('/releases/download/v'), `${path} must not pin release downloads`)
+  assert.equal((html.match(/class="template"/g) || []).length, templateIds.length)
+  for (const id of templateIds) {
+    assert.ok(html.includes(`template=${id}`), `${path} template ${id}`)
+    assert.ok((await stat(join(root, 'assets', `${id}.png`))).isFile())
+  }
   assert.ok(!html.includes('in development') && !html.includes('正在开发中'))
   assert.ok(!html.includes('https://fonts.')); assert.ok(!html.includes('gtag'))
 }

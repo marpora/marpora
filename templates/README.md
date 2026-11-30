@@ -1,6 +1,6 @@
 # Marpora templates
 
-Four original, offline presentation packs are included under the project's MIT license. They use system fonts, CSS and Marp's own math renderer, without photographs, web fonts or external scripts.
+Seven, offline presentation packs are included under the project's MIT license. They use system fonts, CSS and Marp's own math renderer, without photographs, web fonts or external scripts.
 
 | Pack | Best for | Visual language |
 | --- | --- | --- |
@@ -8,10 +8,13 @@ Four original, offline presentation packs are included under the project's MIT l
 | Chalk | Lectures, workshops and training | Forest green and warm paper, learning objectives, worked examples, prediction and reveal |
 | Thesis | Research talks and defenses | Serif display type, ink blue, equations, study design, evidence and uncertainty |
 | Brief | Business proposals and decisions | Warm paper, restrained orange, trade-offs, ownership and next steps |
+| Lecture | Academic lectures and classroom polls | Navy titles, cyan underline, large gray body text and four-color footer |
+| Nordic | Technical reviews and architecture | Cool slate grid, cobalt accents and fixed titles |
+| Mono | Systems workshops | Dark graphite, monospace titles and emerald accents |
 
 Use `title`, `statement`, `section` or `closing` in a Marp `class` directive. Column layouts use `<div class="columns">` (or `columns three`) with Markdown-enabled child blocks, as shown in the starters.
 
-Each directory contains `manifest.json`, `theme.css`, `starter.md` and a rendered `cover.png`. Every starter has seven slides with presenter notes. Names and descriptions in the library follow the English/Chinese interface preference; starter prose is English and can be edited freely. Orbit is an original keynote-style design, not an Apple template or an affiliated product.
+Each directory contains `manifest.json`, `theme.css`, `starter.md` and a rendered `cover.png`. Every starter has seven slides with presenter notes. Names and descriptions in the library follow the interface language preference; starter prose is English and can be edited freely. Orbit is an original keynote-style design, not an Apple template or an affiliated product.
 
 ## Use
 
@@ -47,6 +50,6 @@ To refresh actual rendered previews while the development server is running:
 npm run templates:previews
 ```
 
-This development-only script uses Playwright to capture all 28 sample pages and report layout overflow. It does not add a browser to the application.
+This development-only script uses Playwright to capture all 49 sample pages and report layout overflow. It does not add a browser to the application.
 
 See [hosting and marketplace design](../docs/template-platform.md) for the repository, domain, download and creator-payment plan.

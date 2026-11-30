@@ -7,7 +7,7 @@ const destination = resolve(process.argv[2] || resolve(root, 'dist-catalog'))
 mkdirSync(resolve(destination, 'packs'), { recursive: true })
 mkdirSync(resolve(destination, 'previews'), { recursive: true })
 const entries = []
-for (const id of ['orbit', 'chalk', 'thesis', 'brief']) {
+for (const id of JSON.parse(readFileSync(resolve(root, 'templates/builtins.json'), 'utf8'))) {
   const path = resolve(root, 'templates', id)
   const manifest = JSON.parse(readFileSync(resolve(path, 'manifest.json'), 'utf8'))
   const css = readFileSync(resolve(path, 'theme.css'), 'utf8'), starter = readFileSync(resolve(path, 'starter.md'), 'utf8')
