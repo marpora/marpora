@@ -6,6 +6,9 @@ async function start(page: Page) {
   await page.getByRole('button', { name: 'Source', exact: true }).click()
   await page.getByRole('button', { name: 'Editor and preview', exact: true }).click()
   await page.getByRole('textbox', { name: 'Markdown editor' }).fill('---\nmarp: true\nsize: 4:3\n---\n# Annotate this idea\n\n<!-- PRIVATE INSTRUCTOR NOTE -->\n\n---\n# A fresh slide\n\n---\n# The last slide')
+  // Editor cursor following can select a later slide after fill, especially in
+  // WebKit. Start the presentation explicitly from the first rendered slide.
+  await page.locator('.slide-strip').getByTitle('Annotate this idea', { exact: true }).click()
   await expect(page.getByTestId('slide-counter')).toHaveText('1/3')
   await page.getByRole('button', { name: 'Present', exact: true }).click()
   const popup = page.waitForEvent('popup')
