@@ -12,9 +12,9 @@ Markdown workspaces (including pasted images embedded in Markdown) are saved to 
 
 ## Presentation annotations
 
-The pen, highlighter and eraser overlay the current slide in both presenter and audience windows. Normalized slide coordinates preserve alignment across aspect ratios, window sizes and displays. The browser uses the existing session BroadcastChannel; desktop windows use validated native presentation commands and events. Revisions are tracked per slide so stale updates cannot replace newer ink. The host retains ink only in memory until the session ends; it is never added to Markdown, exports or browser workspace storage. Audience snapshots contain no speaker notes.
+The pen, highlighter and eraser overlay the current slide in both presenter and audience windows. Normalized slide coordinates preserve alignment across aspect ratios, window sizes and displays. The browser uses the existing session BroadcastChannel; desktop windows use validated native presentation commands and events. Revisions are tracked per slide so stale updates cannot replace newer ink. The host retains ink only in memory until the session ends; it is never added to Markdown or browser workspace storage. If any slide still has ink when the presentation ends, the editor offers to save an annotated copy (`<name>-annotated.pdf` or `.html`) built by the normal export with the strokes drawn as vector paths into each slide; choosing Don't save discards it. Audience snapshots contain no speaker notes.
 
-Choose Pointer to interact with slide media. P/H/E/V select tools, and Escape returns an active drawing tool to Pointer before another Escape ends the presentation. The audience toolbar also toggles fullscreen, with a nonfatal message if the browser denies the request.
+Drawing tools are collapsed behind a pen button in the bottom-left corner of the slide; opening it or pressing P/H/E selects a tool, and closing it returns to Pointer. With Pointer active, a left click on the slide advances and a right click goes back (decks with video keep clicks for media controls). P/H/E/V select tools, and Escape returns an active drawing tool to Pointer before another Escape ends the presentation; Escape does not dismiss the save-ink prompt. The audience corner also toggles fullscreen, with a nonfatal message if the browser denies the request.
 
 ## Build, test, deploy
 
