@@ -78,7 +78,7 @@ Other Marp renderers (Marp CLI, the VS Code extension) do not know the directive
 
 ## Live classroom feedback
 
-In the presenter console, **Start live session** shows a join code and QR code on the projected slide. Students answer check questions anonymously on their phones and can say they are lost or that the pace is too fast. A slide whose list items start `A.`, `B.`, `C.` becomes a question; `<!-- answer: C -->` marks the correct option. When the session ends, `.marpora/sessions/<deck>-<time>.json` is written beside the deck with every answer and signal keyed by `slide-id`. An agent revising the deck can read those files to see where the audience struggled. See [live/README.md](../live/README.md) for the protocol, privacy and record format.
+In the presenter console, **Start live session** shows a join code and QR code on the projected slide. Students answer check questions anonymously on their phones and can say they are lost or that the pace is too fast. A slide whose list items start `A.`, `B.`, `C.` becomes a question; `<!-- answer: C -->` marks the correct option. When the session ends, `.marpora/sessions/<deck>-<time>.json` is written beside the deck with every answer and signal keyed by `slide-id`. If the saved deck has slides without an ID, the desktop app first offers to add them (it inserts the hidden comments and saves the file), so feedback stays attached to the right slide after later edits. An agent revising the deck can read those files to see where the audience struggled. See [live/README.md](../live/README.md) for the protocol, privacy and record format.
 
 ## Refresh and conflicts
 

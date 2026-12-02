@@ -4,7 +4,7 @@
   import { translator } from '../lib/i18n'
   import SlideSurface from './SlideSurface.svelte'
   import InkLayer from './InkLayer.svelte'
-  let { session, onaction, onshowaudience, liveBar, liveStarting = false, onlivestart, notice = '', ondismiss }: { session: PresenterSession; onaction: (action: PresentationAction) => void; onshowaudience: () => void; liveBar?: Snippet; liveStarting?: boolean; onlivestart?: () => void; notice?: string; ondismiss?: () => void } = $props()
+  let { session, onaction, onshowaudience, liveBar, liveStarting = false, onlivestart, notice = '', ondismiss, offer }: { session: PresenterSession; onaction: (action: PresentationAction) => void; onshowaudience: () => void; liveBar?: Snippet; liveStarting?: boolean; onlivestart?: () => void; notice?: string; ondismiss?: () => void; offer?: { message: string; actions: { label: string; primary?: boolean; onclick: () => void }[] } } = $props()
   const t = $derived(translator(session.language))
   let now = $state(performance.now())
   let columns = $state(65), nextHeight = $state(43), stripHeight = $state(148)
@@ -51,6 +51,7 @@
   {#if liveBar}{@render liveBar()}{/if}
   {#if !session.ready}<div class="presenter-waiting" role="status">{t('waitingForAudience')}</div>{/if}
   {#if notice}<div class="presenter-waiting presenter-notice" role="alert" data-testid="presenter-notice"><span>{notice}</span>{#if ondismiss}<button onclick={ondismiss}>{t('close')}</button>{/if}</div>{/if}
+  {#if offer}<div class="presenter-waiting presenter-notice presenter-offer" role="alertdialog" aria-label={offer.message} data-testid="presenter-offer"><span>{offer.message}</span>{#each offer.actions as action}<button class:primary={action.primary} onclick={action.onclick}>{action.label}</button>{/each}</div>{/if}
   <div class="presenter-body" bind:this={body}>
     <section class="presenter-current"><h2>{t('currentSlide')}</h2><div class="presenter-slide-space"><div class="presenter-slide" style:--deck-ratio={deck.aspectRatio}><SlideSurface {deck} slide={position.slide} step={position.step} title={t('currentSlide')}/><InkLayer slide={position.slide} aspectRatio={deck.aspectRatio} strokes={session.ink?.[position.slide]?.strokes} language={session.language} onchange={(slide, change) => onaction({ kind: 'ink', slide, change })} onnavigate={deck.html.includes('<video') ? undefined : kind => onaction({ kind })}/></div></div></section>
     <button class="presenter-handle presenter-column-handle" aria-label={t('resizePresenterColumns')} title={t('resizePresenterHint')} onpointerdown={event => { resizing = 'columns'; event.currentTarget.setPointerCapture(event.pointerId) }} ondblclick={() => columns = 65} onkeydown={event => { if (event.key === 'ArrowLeft') { event.preventDefault(); event.stopPropagation(); columns = Math.max(35, columns - 2) }; if (event.key === 'ArrowRight') { event.preventDefault(); event.stopPropagation(); columns = Math.min(75, columns + 2) } }}></button>

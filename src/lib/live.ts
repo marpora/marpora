@@ -5,6 +5,7 @@
 // can say they are lost or that the pace is too fast. When the presenter ends
 // the session, the full record is written next to the deck, keyed by slide ID,
 // and the service deletes its copy. No accounts, names or analytics.
+import { assignSlideIds, slideIdReport, type SlideRecord } from './slide-ids.mjs'
 
 export const liveServiceUrl: string = (import.meta.env.VITE_MARPORA_LIVE_URL as string | undefined) || 'https://live.marpora.com'
 /** The browser build offers live sessions only when a service is configured explicitly (development, tests). */
@@ -155,6 +156,19 @@ export function sessionFile(record: LiveRecord, deck: { path: string | null; sli
     name: `${name}-${stamp}.json`,
     content: JSON.stringify({ ...record, deck: { file: deck.path?.split(/[\\/]/).pop() ?? null, sha256: deck.sha256, slides: deck.titles.map((title, index) => ({ index, id: deck.slideIds[index] ?? null, title })) } }, null, 2) + '\n',
   }
+}
+
+/**
+ * The edit that gives every slide a stable ID before a live session, or null
+ * when the deck already has one per slide. Records must come from rendering
+ * exactly `source`.
+ */
+export function slideIdUpgrade(source: string, records: SlideRecord[] | undefined): { text: string; ids: string[]; count: number } | null {
+  if (!records?.length) return null
+  const report = slideIdReport(records)
+  if (!report.missing.length && !report.invalid.length && !report.duplicate.length) return null
+  const { text, ids, changes } = assignSlideIds(source, records)
+  return { text, ids: ids as string[], count: changes.length }
 }
 
 export async function sha256(text: string): Promise<string> {

@@ -3431,6 +3431,30 @@ const messages = {
     es: 'Guarda primero la presentación: el registro se guarda junto a ella.',
     pt: 'Salve a apresentação primeiro: o registro fica ao lado dela.',
   },
+  liveIdsOffer: {
+    en: 'Slides without a stable ID: {count}. Their feedback can attach to the wrong slide after you edit the deck. Add IDs? Marpora adds a hidden comment to each slide and saves the file.',
+    zh: '有 {count} 页没有 slide ID，修改文稿后，它们的反馈可能对不上原来的页面。要添加 ID 吗？Marpora 会在每页加一条隐藏注释并保存文件。',
+    'zh-TW': '有 {count} 頁沒有 slide ID，修改文稿後，它們的回饋可能對不上原來的頁面。要加入 ID 嗎？Marpora 會在每頁加一條隱藏註解並儲存檔案。',
+    ja: '{count} 枚のスライドに slide ID がありません。デッキを編集すると、フィードバックが別のスライドに紐づく可能性があります。ID を追加しますか？各スライドに非表示のコメントを加えてファイルを保存します。',
+    de: 'Folien ohne feste ID: {count}. Ihr Feedback kann nach Änderungen an der falschen Folie landen. IDs hinzufügen? Marpora fügt jeder Folie einen unsichtbaren Kommentar hinzu und speichert die Datei.',
+    ko: '{count}개 슬라이드에 slide ID가 없어 덱을 수정하면 피드백이 다른 슬라이드에 연결될 수 있습니다. ID를 추가할까요? 각 슬라이드에 숨은 주석을 넣고 파일을 저장합니다.',
+    fr: 'Diapositives sans identifiant stable : {count}. Leurs retours peuvent se rattacher à la mauvaise diapositive après modification. Ajouter des identifiants ? Marpora ajoute un commentaire masqué à chaque diapositive et enregistre le fichier.',
+    es: 'Diapositivas sin ID estable: {count}. Sus respuestas pueden quedar asociadas a otra diapositiva si editas la presentación. ¿Añadir IDs? Marpora añade un comentario oculto a cada diapositiva y guarda el archivo.',
+    pt: 'Slides sem ID estável: {count}. O feedback deles pode ficar ligado ao slide errado depois de editar. Adicionar IDs? O Marpora adiciona um comentário oculto a cada slide e salva o arquivo.',
+  },
+  liveIdsAdd: {
+    en: 'Add IDs and start', zh: '添加 ID 并开始', 'zh-TW': '加入 ID 並開始', ja: 'ID を追加して開始', de: 'IDs hinzufügen und starten',
+    ko: 'ID 추가 후 시작', fr: 'Ajouter et démarrer', es: 'Añadir IDs e iniciar', pt: 'Adicionar IDs e iniciar',
+  },
+  liveIdsSkip: {
+    en: 'Start without', zh: '直接开始', 'zh-TW': '直接開始', ja: '追加せずに開始', de: 'Ohne starten',
+    ko: '추가하지 않고 시작', fr: 'Démarrer sans', es: 'Iniciar sin IDs', pt: 'Iniciar sem IDs',
+  },
+  liveIdsFailed: {
+    en: 'Could not add slide IDs: {error}', zh: '无法添加 slide ID：{error}', 'zh-TW': '無法加入 slide ID：{error}', ja: 'slide ID を追加できません：{error}',
+    de: 'Folien-IDs konnten nicht hinzugefügt werden: {error}', ko: 'slide ID를 추가할 수 없습니다: {error}', fr: 'Impossible d’ajouter les identifiants : {error}',
+    es: 'No se pudieron añadir los IDs: {error}', pt: 'Não foi possível adicionar os IDs: {error}',
+  },
   sessionFolder: {
     en: '.marpora/sessions next to the deck is not a regular folder.',
     zh: '文稿旁边的 .marpora/sessions 不是普通文件夹。',

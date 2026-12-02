@@ -286,6 +286,9 @@ kbd { font-family: var(--font-code); margin-left: var(--space-xs); opacity: .6; 
 .presenter-thumbnail > span { position: absolute; top: calc(100% + 7px); left: 0; max-width: 100%; color: var(--color-muted); font-size: 10px; overflow: hidden; text-overflow: ellipsis; }
 .presenter-thumbnail.current > span { color: var(--color-accent); }
 .presenter-waiting.presenter-notice { display: flex; align-items: center; gap: 12px; left: auto; right: 20px; max-width: 520px; border-color: var(--color-error); }
+.presenter-waiting.presenter-offer { max-width: 640px; border-color: var(--color-accent); }
+.presenter-offer button { white-space: nowrap; }
+.presenter-offer button.primary { background: var(--color-accent); color: var(--color-accent-ink); border-color: var(--color-accent); }
 .presenter-waiting { position: absolute; z-index: 10; top: 72px; left: 20px; padding: 10px 16px; background: var(--color-paper); border: 1px solid var(--color-rule); border-radius: 5px; }
 @media (max-width: 900px) { .presenter-toolbar { gap: 10px; padding: 0 12px; } .presenter-current, .presenter-next, .presenter-notes { padding: 10px; } .presenter-end kbd, .presenter-key-hint { display: none; } .presenter-notes > div { font-size: 14px; } }
 

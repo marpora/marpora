@@ -14,7 +14,7 @@
   import PresentationSetup from './components/PresentationSetup.svelte'
   import InkSaveDialog from './components/InkSaveDialog.svelte'
   import LivePanel from './components/LivePanel.svelte'
-  import { LiveHost, liveServiceConfigured, quizzesFromHtml, resultsOverlay, sessionFile, sha256, type LiveRecord, type LiveState, type Quiz } from './lib/live'
+  import { LiveHost, liveServiceConfigured, quizzesFromHtml, resultsOverlay, sessionFile, sha256, slideIdUpgrade, type LiveRecord, type LiveState, type Quiz } from './lib/live'
   import { hasInk, type InkPages } from './lib/ink'
   import { PresentationHost } from './lib/presentation-host'
   import { keyAction, type PresenterSession } from './lib/presentation'
@@ -83,7 +83,7 @@
   let presenterHost: PresentationHost | null = null
   // Live classroom: optional, started from the presenter console.
   let presented: { result: RenderedPreview; path: string | null; label: string; source: string } | null = null
-  let live = $state<LiveState | null>(null), liveStarting = $state(false), liveOverlay = $state<'join' | 'results' | null>(null)
+  let live = $state<LiveState | null>(null), liveStarting = $state(false), liveIdOffer = $state<{ text: string; ids: string[]; count: number } | null>(null), liveOverlay = $state<'join' | 'results' | null>(null)
   let liveDeck = $state.raw<{ quizzes: (Quiz | null)[]; slideIds: (string | null)[]; titles: string[]; path: string | null; sha256: string } | null>(null)
   let liveError = $state(''), liveSaved = $state<string | null>(null)
   let liveHost: LiveHost | null = null
@@ -391,6 +391,33 @@
     liveSlide = index
   }
   $effect(() => { if (presenterSession?.position.slide !== undefined && live) untrack(syncLiveSlide) })
+  // The deck's saved tab, when it still matches what is being presented.
+  function presentedTab() {
+    const deck = presented
+    return deck?.path ? tabs.find(tab => tab.kind === 'markdown' && tab.path === deck.path && tab.text === deck.source && tab.savedText === tab.text) : undefined
+  }
+  function requestLive() {
+    if (liveHost || liveStarting || liveIdOffer || !presenterSession || !presented) return
+    if (desktop && !presented.path) { liveError = t('liveNeedsSaved'); return }
+    // Feedback is keyed by slide ID; without IDs it drifts to the wrong slide after edits.
+    const upgrade = desktop && presentedTab() ? slideIdUpgrade(presented.source, presented.result.slideRecords) : null
+    if (upgrade) { liveError = ''; liveIdOffer = upgrade; return }
+    void startLive()
+  }
+  async function addSlideIdsAndStartLive() {
+    const upgrade = liveIdOffer, deck = presented, tab = presentedTab()
+    liveIdOffer = null
+    if (!upgrade || !deck || !tab?.path) return
+    liveStarting = true
+    try {
+      await saveDocument(tab.path, upgrade.text, tab.savedText, { lineEnding: tab.lineEnding, bom: tab.bom, suggestedName: tab.label })
+      tab.text = upgrade.text; tab.savedText = upgrade.text; tab.revision++
+      presented = { ...deck, source: upgrade.text, result: { ...deck.result, slideIds: upgrade.ids } }
+    } catch (cause) {
+      liveError = t('liveIdsFailed', { error: errorMessage(cause, preferences.language) }); return
+    } finally { liveStarting = false }
+    await startLive()
+  }
   async function startLive() {
     if (liveHost || liveStarting || !presenterSession || !presented) return
     if (desktop && !presented.path) { liveError = t('liveNeedsSaved'); return }
@@ -668,7 +695,7 @@
 
 {#if presenterSetup}<PresentationSetup language={preferences.language} starting={presenterStarting} onstart={startPresentation} onclose={cancelPresentation}/>{/if}
 {#if inkSave}<InkSaveDialog language={preferences.language} pages={Object.values(inkSave.ink).filter(page => page.strokes.length).length} busy={exporting} error={inkSaveError} onsave={format => { void saveInk(format) }} ondiscard={closeInkSave}/>{/if}
-{#if presenterSession}<Presenter session={presenterSession} onshowaudience={() => presenterHost?.showAudience()} onaction={action => presenterHost?.action(action)} {liveStarting} onlivestart={desktop || liveServiceConfigured ? () => { void startLive() } : undefined} liveBar={live ? liveBar : undefined} notice={liveError} ondismiss={() => liveError = ''}/>{/if}
+{#if presenterSession}<Presenter session={presenterSession} onshowaudience={() => presenterHost?.showAudience()} onaction={action => presenterHost?.action(action)} {liveStarting} onlivestart={desktop || liveServiceConfigured ? requestLive : undefined} offer={liveIdOffer ? { message: t('liveIdsOffer', { count: liveIdOffer.count }), actions: [{ label: t('liveIdsAdd'), primary: true, onclick: () => { void addSlideIdsAndStartLive() } }, { label: t('liveIdsSkip'), onclick: () => { liveIdOffer = null; void startLive() } }] } : undefined} liveBar={live ? liveBar : undefined} notice={liveError} ondismiss={() => liveError = ''}/>{/if}
 {#snippet liveBar()}{#if live && presenterSession}<LivePanel {live} quiz={liveDeck?.quizzes[presenterSession.position.slide] ?? null} slide={presenterSession.position.slide} overlay={liveOverlay} language={preferences.language} onopen={openLivePoll} onclose={() => liveHost?.closePoll()} onreveal={revealLivePoll} ontogglejoin={() => setLiveOverlay(liveOverlay === 'join' ? null : 'join')} onhideresults={() => setLiveOverlay(null)} onend={() => { void endLive() }}/>{/if}{/snippet}
 
 {#if templatesOpen}<TemplateLibrary language={preferences.language} packs={templatePacks} initialId={templateInitial} canApply={active.kind === 'markdown' && !!editor} oncreate={createTemplate} onapply={applyTemplate} onimport={importTemplate} onclose={closeTemplates}/>{/if}

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { renderPreview } from '../src/lib/render'
-import { quizzesFromHtml, resultsOverlay, sessionFile, type LivePoll, type LiveRecord } from '../src/lib/live'
+import { quizzesFromHtml, resultsOverlay, sessionFile, slideIdUpgrade, type LivePoll, type LiveRecord } from '../src/lib/live'
 import { qrPath } from '../src/lib/qr'
 
 const deck = `---
@@ -52,6 +52,22 @@ describe('check questions', () => {
   test('ignore lists whose letters skip or start elsewhere', () => {
     const html = '<div><svg data-marpit-svg><foreignObject><section><h2>Q</h2><ul><li>A. one</li><li>C. three</li></ul><ol><li>B. two</li><li>C. three</li></ol></section></foreignObject></svg></div>'
     expect(quizzesFromHtml(html)).toEqual([null])
+  })
+})
+
+describe('slide IDs before a live session', () => {
+  test('are added where missing, keep existing ones and are not offered again', async () => {
+    const source = '---\nmarp: true\n---\n# One\n\n---\n<!-- slide-id: s-keep -->\n## Two\n\n---\n\n## Three\n'
+    const first = await renderPreview(source, { mode: 'slides' })
+    const upgrade = slideIdUpgrade(source, first.slideRecords)!
+    expect(upgrade.count).toBe(2)
+    expect(upgrade.ids[1]).toBe('s-keep')
+    expect(new Set(upgrade.ids).size).toBe(3)
+    const second = await renderPreview(upgrade.text, { mode: 'slides' })
+    expect(second.slideIds).toEqual(upgrade.ids)
+    expect(second.titles).toEqual(first.titles)
+    expect(second.notes).toEqual(first.notes)
+    expect(slideIdUpgrade(upgrade.text, second.slideRecords)).toBeNull()
   })
 })
 
