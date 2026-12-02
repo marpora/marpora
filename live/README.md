@@ -52,4 +52,11 @@ Point a browser development build at the local service with `VITE_MARPORA_LIVE_U
 
 ## Deploy
 
-`cloudflare.config.ts` declares the Worker `marpora-live`, the `LiveSession` SQLite Durable Object, the `SESSIONS` binding and the `live.marpora.com` custom domain. Not yet done: `cf` 0.15 delegates building a code Worker to the Cloudflare Vite plugin or Wrangler, and the plugin did not read this config format. Before the first deploy, update `cf` and confirm `cf deploy --dry-run` builds the Worker, then deploy with the owner's login. The Durable Objects free plan covers classroom-scale use; check current Workers and Durable Objects pricing before wider rollout.
+`cloudflare.config.ts` declares the Worker `marpora-live`, the `LiveSession` SQLite Durable Object, the `SESSIONS` binding and the `live.marpora.com` custom domain. `cf` (1.0 release candidate) builds the Worker through the Cloudflare Vite plugin (`vite.config.js`) and deploys it:
+
+```sh
+npm --prefix live run deploy:check   # build and print the plan, nothing is uploaded
+npm --prefix live run deploy         # needs `npx cf auth login` with the owner's account
+```
+
+The service also answers at `https://marpora-live.x-sites.workers.dev`. For a few minutes after a deploy, a custom domain can answer with Cloudflare errors 1101 or 1104 while the new version propagates; those cleared on their own after the first deploy. Observability is off, so `cf observability tail` shows nothing; enable it in the config temporarily when debugging. The Durable Objects free plan covers classroom-scale use; check current Workers and Durable Objects pricing before wider rollout.
