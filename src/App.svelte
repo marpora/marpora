@@ -12,6 +12,8 @@
   import { applyTheme, type ThemePack } from './lib/theme-pack'
   import Presenter from './components/Presenter.svelte'
   import PresentationSetup from './components/PresentationSetup.svelte'
+  import InkSaveDialog from './components/InkSaveDialog.svelte'
+  import { hasInk, type InkPages } from './lib/ink'
   import { PresentationHost } from './lib/presentation-host'
   import { keyAction, type PresenterSession } from './lib/presentation'
   import Logo from './components/Logo.svelte'
@@ -74,6 +76,7 @@
   let renderGeneration = 0
   let renderedId = ''
   let presenterSetup = $state(false), presenterStarting = $state(false)
+  let inkSave = $state<{ result: RenderedPreview; path: string | null; label: string; ink: InkPages } | null>(null), inkSaveError = $state('')
   let presenterSession = $state<PresenterSession | null>(null)
   let presenterHost: PresentationHost | null = null
   let presentButton = $state<HTMLButtonElement>()
@@ -291,22 +294,41 @@
     try { const pack = await importTemplate(); if (pack) { templateInitial = pack.id; templatesOpen = true } }
     catch (cause) { error = t('themeFailed', { error: errorMessage(cause, preferences.language) }) }
   }
-  async function exportFile(format: 'html' | 'pdf') {
-    if (exporting || active.kind === 'pdf') return
-    exportOpen = false; exporting = true; error = ''; exported = null
-    const tab = active, language = preferences.language
+  /** Returns an error message, or '' once the file was written (or a desktop save was cancelled: null). */
+  async function exportDocument(format: 'html' | 'pdf', name: string, build: () => Promise<Awaited<ReturnType<typeof standaloneHtml>>>): Promise<string | null> {
+    exporting = true; error = ''; exported = null
     let printWindow: Window | null | undefined
     try {
+      // The browser print window must open synchronously inside the click.
       if (!desktop && format === 'pdf') printWindow = window.open('', '_blank')
       if (printWindow === null) throw new Error(t('popupBlocked'))
+      exported = await writeExport(await build(), format, name, printWindow)
+      return desktop && exported === null ? null : ''
+    } catch (cause) { printWindow?.close(); return t('exportFailed', { error: errorMessage(cause, preferences.language) }) }
+    finally { exporting = false }
+  }
+  async function exportFile(format: 'html' | 'pdf') {
+    if (exporting || active.kind === 'pdf') return
+    exportOpen = false
+    const tab = active, language = preferences.language
+    const failure = await exportDocument(format, tab.label, async () => {
       const mode = effectiveMode(tab.text, tab.mode)
       const rendered = tab.kind === 'html' ? importHtml(tab.text, language) : { result: await renderPreview(tab.text, { mode, themeCss: tab.themeCss, language }), mode }
       if (rendered.result.warning) throw new Error(rendered.result.warning)
-      const payload = await standaloneHtml(rendered.result, rendered.mode, tab.path, tab.label, language)
-      exported = await writeExport(payload, format, tab.label, printWindow)
-    } catch (cause) { printWindow?.close(); error = t('exportFailed', { error: errorMessage(cause, language) }) }
-    finally { exporting = false }
+      return standaloneHtml(rendered.result, rendered.mode, tab.path, tab.label, language)
+    })
+    if (failure) error = failure
   }
+  async function saveInk(format: 'html' | 'pdf') {
+    const pending = inkSave
+    if (!pending || exporting) return
+    inkSaveError = ''
+    const base = pending.label.replace(/\.[^.]+$/, '')
+    const failure = await exportDocument(format, `${base}-annotated.${format}`, () => standaloneHtml(pending.result, 'slides', pending.path, base, preferences.language, pending.ink))
+    if (failure === '') closeInkSave()
+    else if (failure) inkSaveError = failure
+  }
+  function closeInkSave() { inkSave = null; inkSaveError = ''; requestAnimationFrame(() => presentButton?.focus({ preventScroll: true })) }
   async function previewExport() {
     if (!exported || !desktop) return
     try { const { invoke } = await import('@tauri-apps/api/core'); add(await invoke<OpenDocument>('read_document', { path: exported })) }
@@ -325,17 +347,18 @@
   function next() { go(slide + 1) }
   function previous() { go(slide - 1) }
   async function startPresentation(monitorId: string | null) {
-    if (presenterHost || presenterStarting || busy || fileBusy || exporting || !slideCount) return
+    if (presenterHost || presenterStarting || inkSave || busy || fileBusy || exporting || !slideCount) return
     presenterStarting = true; error = ''
-    const tabId = activeId
+    const tabId = activeId, deck = { result, path, label }
     const host = new PresentationHost({ result, path, title: label, language: preferences.language, slide, monitorId }, session => {
       presenterSession = session; presenterSetup = false
-    }, (reason, lastSlide) => {
+    }, (reason, lastSlide, ink) => {
       if (presenterHost !== host) return
       presenterSession = null; presenterSetup = false; presenterStarting = false; presenterHost = null
       const tab = tabs.find(tab => tab.id === tabId)
       if (tab) tab.slide = lastSlide
       if (reason === 'display-disconnected') error = t('displayDisconnected')
+      if (hasInk(ink)) { inkSave = { ...deck, ink }; inkSaveError = ''; return }
       requestAnimationFrame(() => presentButton?.focus({ preventScroll: true }))
     }, cause => { error = t('presenterFailed', { error: errorMessage(cause, preferences.language) }); if (presenterHost === host) void host.stop('failed') })
     presenterHost = host
@@ -350,7 +373,7 @@
   }
   function keyboard(event: KeyboardEvent, fromPreview = false) {
     if (event.isComposing || ((event.target as Element)?.nodeType === 1 && (event.target as Element).closest('video,audio'))) return
-    if (aiOpen || webHelp || creatingFile || updatesOpen || updateInstalling) return
+    if (aiOpen || webHelp || creatingFile || updatesOpen || updateInstalling || inkSave) return
     if (templatesOpen) { if (event.key === 'Escape') { event.preventDefault(); closeTemplates() }; return }
     if (presenterSession) { const action = keyAction(event); if (action) { event.preventDefault(); presenterHost?.action(action) }; return }
     if (presenterSetup) { if (event.key === 'Escape') { event.preventDefault(); cancelPresentation() }; return }
@@ -564,6 +587,7 @@
 </div>
 
 {#if presenterSetup}<PresentationSetup language={preferences.language} starting={presenterStarting} onstart={startPresentation} onclose={cancelPresentation}/>{/if}
+{#if inkSave}<InkSaveDialog language={preferences.language} pages={Object.values(inkSave.ink).filter(page => page.strokes.length).length} busy={exporting} error={inkSaveError} onsave={format => { void saveInk(format) }} ondiscard={closeInkSave}/>{/if}
 {#if presenterSession}<Presenter session={presenterSession} onshowaudience={() => presenterHost?.showAudience()} onaction={action => presenterHost?.action(action)}/>{/if}
 
 {#if templatesOpen}<TemplateLibrary language={preferences.language} packs={templatePacks} initialId={templateInitial} canApply={active.kind === 'markdown' && !!editor} oncreate={createTemplate} onapply={applyTemplate} onimport={importTemplate} onclose={closeTemplates}/>{/if}

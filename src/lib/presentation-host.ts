@@ -3,7 +3,7 @@ import { desktop } from './files'
 import { audienceSnapshot, isAction, preparePresentation, reducePosition, timerAction, type Display, type PresentationAction, type PresenterSession, type AudienceSnapshot } from './presentation'
 import type { RenderedPreview } from './render'
 import type { Language } from './i18n'
-import { changeInk } from './ink'
+import { changeInk, type InkPages } from './ink'
 
 export async function presentationDisplays(): Promise<Display[]> { return desktop ? invoke('presentation_displays') : [] }
 export interface PresentationOptions { result: RenderedPreview; path: string | null; title: string; language: Language; slide: number; monitorId: string | null }
@@ -16,7 +16,7 @@ export class PresentationHost {
   private cleanups: Array<() => void> = []
   private health?: ReturnType<typeof setInterval>
   private timeout?: ReturnType<typeof setTimeout>
-  constructor(private readonly options: PresentationOptions, private readonly changed: (session: PresenterSession) => void, private readonly ended: (reason: string, slide: number) => void, private readonly failed: (error: unknown) => void) {}
+  constructor(private readonly options: PresentationOptions, private readonly changed: (session: PresenterSession) => void, private readonly ended: (reason: string, slide: number, ink: InkPages) => void, private readonly failed: (error: unknown) => void) {}
   async start() {
     // Open synchronously in the click gesture; preparing images may take time.
     if (!desktop) {
@@ -98,6 +98,6 @@ export class PresentationHost {
     this.channel?.postMessage({ kind: 'ended', id: this.id }); this.channel?.close()
     this.popup?.close()
     if (desktop) { try { await invoke('presentation_close', { id: this.id }) } catch (error) { this.failed(error) } }
-    this.ended(reason, this.session?.position.slide ?? this.options.slide)
+    this.ended(reason, this.session?.position.slide ?? this.options.slide, this.session?.ink ?? {})
   }
 }

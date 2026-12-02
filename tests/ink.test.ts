@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { changeInk, hitsStroke, isInkChange, mergeInk, type InkStroke } from '../src/lib/ink'
+import { appendInk, changeInk, hasInk, hitsStroke, isInkChange, mergeInk, type InkStroke } from '../src/lib/ink'
 import { isAction } from '../src/lib/presentation'
 
 const stroke: InkStroke = { id: '11111111-1111-4111-8111-111111111111', tool: 'pen', color: '#ef4444', width: 4, points: [[0.2, 0.3], [0.8, 0.3]] }
@@ -23,4 +23,20 @@ test('untrusted ink commands reject invalid coordinates, unbounded payloads and 
   expect(isAction({ kind: 'ink', slide: 0, change: { kind: 'stroke', stroke } })).toBe(true)
   for (const invalid of [{ ...stroke, points: [[NaN, 0]] }, { ...stroke, points: [[-1, 0]] }, { ...stroke, points: Array(4097).fill([0, 0]) }, { ...stroke, color: 'url(https://example.com)' }, { ...stroke, width: 999 }]) expect(isInkChange({ kind: 'stroke', stroke: invalid })).toBe(false)
   expect(isAction({ kind: 'ink', slide: -1, change: { kind: 'clear' } })).toBe(false)
+})
+
+test('saved ink is drawn into the exported slide SVG at the slide size and only when strokes remain', () => {
+  expect(hasInk({})).toBe(false)
+  expect(hasInk({ 0: { revision: 2, strokes: [] } })).toBe(false)
+  expect(hasInk({ 1: { revision: 1, strokes: [stroke] } })).toBe(true)
+  const doc = new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720"></svg>', 'image/svg+xml')
+  appendInk(doc.documentElement, [], 1280, 720)
+  expect(doc.querySelector('[data-marpora-ink]')).toBeNull()
+  appendInk(doc.documentElement, [stroke, { ...stroke, id: '22222222-2222-4222-8222-222222222222', tool: 'highlighter', width: 24 }], 1280, 720)
+  const paths = doc.querySelectorAll('[data-marpora-ink] path')
+  expect(paths).toHaveLength(2)
+  expect(paths[0].getAttribute('d')).toBe('M256,216 L1024,216')
+  expect(paths[0].getAttribute('stroke-width')).toBe('5.12')
+  expect(paths[0].namespaceURI).toBe('http://www.w3.org/2000/svg')
+  expect(paths[1].getAttribute('opacity')).toBe('0.35')
 })

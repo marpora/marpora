@@ -73,6 +73,9 @@ test('ink synchronizes in both directions, survives resize and reconnect, stays 
   await expect(page.getByTestId('presenter')).toBeVisible()
   await audience.keyboard.press('Escape')
   await expect(page.getByTestId('presenter')).toHaveCount(0)
+  await expect(page.getByTestId('ink-save-dialog')).toBeVisible()
+  await page.getByRole('button', { name: 'Don’t save', exact: true }).click()
+  await expect(page.getByTestId('ink-save-dialog')).toHaveCount(0)
   await expect(page.getByRole('textbox', { name: 'Markdown editor' })).toContainText('PRIVATE INSTRUCTOR NOTE')
   await expect(page.getByRole('textbox', { name: 'Markdown editor' })).not.toContainText('data-ink-id')
 })
@@ -98,6 +101,10 @@ test('eraser, undo and clear are synchronized and a new presentation starts with
   await expect(paths(page)).toHaveCount(1)
   await page.getByRole('button', { name: 'End presentation', exact: false }).click()
   await expect(page.getByTestId('presenter')).toHaveCount(0)
+  // Escape ended the presentation; a repeated Escape must not discard the ink.
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('ink-save-dialog')).toBeVisible()
+  await page.getByRole('button', { name: 'Don’t save', exact: true }).click()
   await page.getByRole('button', { name: 'Present', exact: true }).click()
   const popup = page.waitForEvent('popup')
   await page.getByRole('button', { name: 'Start presentation', exact: true }).click()
@@ -124,4 +131,38 @@ test('mouse clicks turn slides while the drawing tools stay tucked in the corner
   await audience.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
   await expect(shell).toHaveAttribute('data-slide', '1')
   await audience.close()
+})
+
+test('ending a presentation with ink offers an annotated copy and leaves the source untouched', async ({ page }) => {
+  const audience = await start(page)
+  await draw(audience)
+  await audience.keyboard.press('ArrowRight')
+  await audience.keyboard.press('ArrowRight')
+  await draw(audience, 'Highlighter (H)')
+  await expect(paths(page)).toHaveCount(1)
+  await audience.keyboard.press('Escape') // leaves the highlighter
+  await audience.keyboard.press('Escape') // ends the presentation
+  const dialog = page.getByTestId('ink-save-dialog')
+  await expect(dialog).toContainText('2 slide(s)')
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Save as HTML', exact: true }).click()
+  const file = await download
+  expect(file.suggestedFilename()).toMatch(/-annotated\.html$/)
+  const html = await (await file.createReadStream()).toArray().then(chunks => Buffer.concat(chunks).toString('utf8'))
+  const exported = await page.evaluate(source => {
+    const slides = [...new DOMParser().parseFromString(source, 'text/html').querySelectorAll('svg[data-marpit-svg]')]
+    return slides.map(slide => [...slide.querySelectorAll('[data-marpora-ink] path')].map(path => path.getAttribute('opacity')))
+  }, html)
+  expect(exported).toEqual([[null], [], ['0.35']])
+  expect(html).not.toContain('PRIVATE INSTRUCTOR NOTE')
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: 'Markdown editor' })).not.toContainText('data-marpora-ink')
+})
+
+test('a presentation without ink ends without asking', async ({ page }) => {
+  const audience = await start(page)
+  await expect(audience.getByTestId('ink-surface')).toBeVisible()
+  await audience.keyboard.press('Escape')
+  await expect(page.getByTestId('presenter')).toHaveCount(0)
+  await expect(page.getByTestId('ink-save-dialog')).toHaveCount(0)
 })

@@ -3,6 +3,7 @@ import { desktop, download, resource } from './files'
 import { escapeAttribute, previewStyles, type RenderedPreview } from './render'
 import svgPolyfill from '@marp-team/marpit-svg-polyfill/lib/polyfill.browser.js?raw'
 import themeStyles from '../themes.css?raw'
+import { appendInk, type InkPages } from './ink'
 
 const relative = (url: string) => !/^(?:[a-z][\w+.-]*:|\/\/|#)/i.test(url)
 async function inlineResource(url: string, path: string | null): Promise<string> {
@@ -15,7 +16,7 @@ async function inlineResource(url: string, path: string | null): Promise<string>
   return new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(blob) })
 }
 
-export async function standaloneHtml(result: RenderedPreview, mode: 'slides' | 'document', path: string | null, title: string, language = 'en'): Promise<{ html: string; pages: number; width: number; height: number }> {
+export async function standaloneHtml(result: RenderedPreview, mode: 'slides' | 'document', path: string | null, title: string, language = 'en', ink?: InkPages): Promise<{ html: string; pages: number; width: number; height: number }> {
   const doc = new DOMParser().parseFromString(`<main id="preview">${result.html}</main>`, 'text/html')
   await Promise.all(Array.from(doc.querySelectorAll('img,image,video,audio,source')).map(async image => {
     const attribute = image.tagName.toLowerCase() !== 'image' ? 'src' : image.hasAttribute('href') ? 'href' : 'xlink:href'
@@ -33,6 +34,7 @@ export async function standaloneHtml(result: RenderedPreview, mode: 'slides' | '
   const svg = doc.querySelector('svg[data-marpit-svg]')
   const dimensions = svg?.getAttribute('viewBox')?.split(/\s+/).map(Number)
   const width = dimensions?.[2] || 1280, height = dimensions?.[3] || 720
+  if (ink && mode === 'slides') doc.querySelectorAll('svg[data-marpit-svg]').forEach((slide, index) => appendInk(slide, ink[index]?.strokes ?? [], width, height))
   const pages = mode === 'slides' ? doc.querySelectorAll('#preview>div>svg').length : 0
   const style = `
 body.slides{height:100vh;background:#fff}.slides #preview>div{height:100vh;display:grid;place-items:center}.slides #preview>div>svg{max-height:100vh;width:100vw;height:100vh;position:relative!important;inset:auto!important;opacity:1!important;transform:translateZ(0)!important}.slides #preview>div>svg.current{display:block!important}.slides [data-marpit-fragment]{opacity:1!important}.pdf-capture .export-counter{display:none}.export-counter{position:fixed;right:12px;bottom:8px;font:12px system-ui;color:#667;opacity:.7}.document{--page:white;--ink:#252b35;--muted:#667;--line:#ddd;--accent:#2855c5;--code:#f5f5f7}

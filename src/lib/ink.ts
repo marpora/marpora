@@ -50,3 +50,22 @@ export function mergeInk(current: InkPages = {}, incoming: InkPages = {}): InkPa
   for (const [slide, page] of Object.entries(incoming)) if (page.revision > (merged[Number(slide)]?.revision ?? -1)) merged[Number(slide)] = page
   return merged
 }
+
+export const hasInk = (pages: InkPages = {}) => Object.values(pages).some(page => page.strokes.length > 0)
+
+/** Draws a slide's strokes into an exported Marp slide SVG of the given viewBox size. */
+export function appendInk(slide: Element, strokes: InkStroke[], width: number, height: number) {
+  if (!strokes.length) return
+  const ns = 'http://www.w3.org/2000/svg', scale = width / 1000, doc = slide.ownerDocument
+  const group = doc.createElementNS(ns, 'g')
+  group.setAttribute('data-marpora-ink', '')
+  for (const s of strokes) {
+    const path = doc.createElementNS(ns, 'path')
+    path.setAttribute('d', s.points.map((p, i) => `${i ? 'L' : 'M'}${+(p[0] * width).toFixed(2)},${+(p[1] * height).toFixed(2)}`).join(' ') + (s.points.length === 1 ? 'l0.01,0' : ''))
+    path.setAttribute('fill', 'none'); path.setAttribute('stroke', s.color); path.setAttribute('stroke-width', String(+(s.width * scale).toFixed(2)))
+    path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round')
+    if (s.tool === 'highlighter') path.setAttribute('opacity', '0.35')
+    group.append(path)
+  }
+  slide.append(group)
+}
