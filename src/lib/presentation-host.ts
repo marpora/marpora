@@ -4,6 +4,7 @@ import { audienceSnapshot, isAction, preparePresentation, reducePosition, timerA
 import type { RenderedPreview } from './render'
 import type { Language } from './i18n'
 import { changeInk, type InkPages } from './ink'
+import type { AudienceOverlay } from './live'
 
 export async function presentationDisplays(): Promise<Display[]> { return desktop ? invoke('presentation_displays') : [] }
 export interface PresentationOptions { result: RenderedPreview; path: string | null; title: string; language: Language; slide: number; monitorId: string | null }
@@ -84,6 +85,12 @@ export class PresentationHost {
     this.session = { ...this.session, position }; this.changed(this.session)
     if (desktop) void invoke('presentation_update', { id: this.id, position }).catch(error => { if (!this.disposed) this.failed(error) })
     else this.channel?.postMessage({ kind: 'position', id: this.id, position })
+  }
+  /** Show the live join code or question results over the projected slide. */
+  overlay(overlay: AudienceOverlay | null) {
+    if (this.disposed || !this.session) return
+    if (desktop) void invoke('presentation_overlay', { id: this.id, overlay }).catch(error => { if (!this.disposed) this.failed(error) })
+    else this.channel?.postMessage({ kind: 'overlay', id: this.id, overlay })
   }
   showAudience() {
     if (this.disposed) return

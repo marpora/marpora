@@ -9,6 +9,8 @@
 // editor (Vite) and the local CLI (Node), so this file is plain JavaScript.
 
 export const SLIDE_ID_KEY = 'slide-id'
+/** `<!-- answer: C -->` marks the correct option(s) of a check question. */
+export const ANSWER_KEY = 'answer'
 const VALID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz'
 
@@ -18,6 +20,7 @@ const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz'
  * @property {number} insertLine Zero-based source line where a new ID comment belongs.
  * @property {[number, number] | null} comment Source line range of the comment holding `id`.
  * @property {number} extra Additional `slide-id` directives on the same slide (ignored).
+ * @property {string | null} answer The slide's `answer` directive, if any.
  */
 
 /** @param {unknown} id */
@@ -45,6 +48,7 @@ export function slideIds(marp) {
   // A registered directive is consumed by Marpit instead of becoming a note.
   // It sets no style; Marpora reads the parsed value from the token stream.
   marp.customDirectives.local[SLIDE_ID_KEY] = () => ({})
+  marp.customDirectives.local[ANSWER_KEY] = () => ({})
   marp.markdown.core.ruler.after('marpit_directives_parse', 'marpora_slide_ids', state => {
     if (state.inlineMode) return
     /** @type {SlideRecord[]} */
@@ -56,7 +60,7 @@ export function slideIds(marp) {
         open = token
         // Slide boundaries map to the front matter, the `---` separator or a
         // headingDivider heading. The line after it always belongs to this slide.
-        slides.push({ id: null, insertLine: token.map?.[1] ?? 0, comment: null, extra: 0 })
+        slides.push({ id: null, insertLine: token.map?.[1] ?? 0, comment: null, extra: 0, answer: null })
         continue
       }
       const record = slides[slides.length - 1]
@@ -66,6 +70,7 @@ export function slideIds(marp) {
       if (slides.length === 1 && open && token !== open && record.insertLine === open.map?.[1] && open.map && token.type !== 'front_matter' && token.map?.[0] === open.map[0]) record.insertLine = open.map[0]
       for (const comment of [token, ...(token.children || [])]) {
         const parsed = comment.type === 'marpit_comment' ? comment.meta?.marpitParsedDirectives : undefined
+        if (parsed && ANSWER_KEY in parsed && record.answer === null) record.answer = String(parsed[ANSWER_KEY] ?? '')
         if (!parsed || !(SLIDE_ID_KEY in parsed)) continue
         if (record.id !== null) { record.extra += 1; continue }
         record.id = String(parsed[SLIDE_ID_KEY] ?? '')

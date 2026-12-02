@@ -1,0 +1,15 @@
+{
+  "name": "marpora-live",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/config": "0.18.0",
+    "cf": "0.15.0",
+    "miniflare": "5.20260923.0-alpha"
+  }
+}

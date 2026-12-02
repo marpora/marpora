@@ -81,3 +81,9 @@ In lecture and uic-cs, a question slide uses `clicker`, followed by an
 
 Write distractors from real misconceptions, not filler, and say in the notes
 which misconception each one tests.
+
+Mark the correct option with `<!-- answer: C -->` (or `B, D`). It never shows
+in speaker notes. In a Marpora live session, any slide whose list items start
+`A.`, `B.`, `C.` … in order becomes a question students answer on their
+phones, and the answer is revealed when the presenter shows results. Keep
+options short (under ~80 characters) so they fit on a phone.

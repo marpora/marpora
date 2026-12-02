@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, type Snippet } from 'svelte'
   import { elapsedTime, formatTime, type PresenterSession, type PresentationAction } from '../lib/presentation'
   import { translator } from '../lib/i18n'
   import SlideSurface from './SlideSurface.svelte'
   import InkLayer from './InkLayer.svelte'
-  let { session, onaction, onshowaudience }: { session: PresenterSession; onaction: (action: PresentationAction) => void; onshowaudience: () => void } = $props()
+  let { session, onaction, onshowaudience, liveBar, liveStarting = false, onlivestart, notice = '', ondismiss }: { session: PresenterSession; onaction: (action: PresentationAction) => void; onshowaudience: () => void; liveBar?: Snippet; liveStarting?: boolean; onlivestart?: () => void; notice?: string; ondismiss?: () => void } = $props()
   const t = $derived(translator(session.language))
   let now = $state(performance.now())
   let columns = $state(65), nextHeight = $state(43), stripHeight = $state(148)
@@ -46,9 +46,11 @@
   }
 </script>
 <svelte:window onpointermove={resize} onpointerup={() => resizing = null}/>
-<div class="presenter-console" tabindex="-1" bind:this={layout} data-testid="presenter" data-slide={position.slide} data-step={position.step} data-revision={position.revision} style:--presenter-columns={`${columns}%`} style:--presenter-next={`${nextHeight}%`} style:--presenter-strip={`${stripHeight}px`}>
-  <header class="presenter-toolbar"><div><strong>{t('presenterView')}</strong><span>{session.title}</span></div><div class="presenter-clock"><output aria-label={t('elapsedTime')} data-testid="presenter-timer">{formatTime(elapsedTime(session.timer, now))}</output><button onclick={() => onaction({ kind: 'timer-toggle' })} disabled={!session.ready}>{session.timer.startedAt === null ? t('resumeTimer') : t('pauseTimer')}</button><button onclick={() => onaction({ kind: 'timer-reset' })} disabled={!session.ready}>{t('resetTimer')}</button></div><button class="presenter-show-audience" onclick={onshowaudience}>{t('showAudience')}</button><button class="presenter-end" onclick={() => onaction({ kind: 'end' })}>{t('endPresentation')} <kbd>Esc</kbd></button></header>
+<div class="presenter-console" class:live={!!liveBar} tabindex="-1" bind:this={layout} data-testid="presenter" data-slide={position.slide} data-step={position.step} data-revision={position.revision} style:--presenter-columns={`${columns}%`} style:--presenter-next={`${nextHeight}%`} style:--presenter-strip={`${stripHeight}px`}>
+  <header class="presenter-toolbar"><div><strong>{t('presenterView')}</strong><span>{session.title}</span></div><div class="presenter-clock"><output aria-label={t('elapsedTime')} data-testid="presenter-timer">{formatTime(elapsedTime(session.timer, now))}</output><button onclick={() => onaction({ kind: 'timer-toggle' })} disabled={!session.ready}>{session.timer.startedAt === null ? t('resumeTimer') : t('pauseTimer')}</button><button onclick={() => onaction({ kind: 'timer-reset' })} disabled={!session.ready}>{t('resetTimer')}</button></div>{#if onlivestart && !liveBar}<button class="presenter-live" onclick={onlivestart} disabled={liveStarting || !session.ready} data-testid="live-start">{liveStarting ? t('liveConnecting') : t('liveStart')}</button>{/if}<button class="presenter-show-audience" onclick={onshowaudience}>{t('showAudience')}</button><button class="presenter-end" onclick={() => onaction({ kind: 'end' })}>{t('endPresentation')} <kbd>Esc</kbd></button></header>
+  {#if liveBar}{@render liveBar()}{/if}
   {#if !session.ready}<div class="presenter-waiting" role="status">{t('waitingForAudience')}</div>{/if}
+  {#if notice}<div class="presenter-waiting presenter-notice" role="alert" data-testid="presenter-notice"><span>{notice}</span>{#if ondismiss}<button onclick={ondismiss}>{t('close')}</button>{/if}</div>{/if}
   <div class="presenter-body" bind:this={body}>
     <section class="presenter-current"><h2>{t('currentSlide')}</h2><div class="presenter-slide-space"><div class="presenter-slide" style:--deck-ratio={deck.aspectRatio}><SlideSurface {deck} slide={position.slide} step={position.step} title={t('currentSlide')}/><InkLayer slide={position.slide} aspectRatio={deck.aspectRatio} strokes={session.ink?.[position.slide]?.strokes} language={session.language} onchange={(slide, change) => onaction({ kind: 'ink', slide, change })} onnavigate={deck.html.includes('<video') ? undefined : kind => onaction({ kind })}/></div></div></section>
     <button class="presenter-handle presenter-column-handle" aria-label={t('resizePresenterColumns')} title={t('resizePresenterHint')} onpointerdown={event => { resizing = 'columns'; event.currentTarget.setPointerCapture(event.pointerId) }} ondblclick={() => columns = 65} onkeydown={event => { if (event.key === 'ArrowLeft') { event.preventDefault(); event.stopPropagation(); columns = Math.max(35, columns - 2) }; if (event.key === 'ArrowRight') { event.preventDefault(); event.stopPropagation(); columns = Math.min(75, columns + 2) } }}></button>

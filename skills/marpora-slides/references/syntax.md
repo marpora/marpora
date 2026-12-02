@@ -12,7 +12,8 @@ applies to this slide only; without it the directive applies to this and
 every following slide.
 
 `<!-- slide-id: … -->` is Marpora's stable identity for the slide (see
-SKILL.md). It renders nothing.
+SKILL.md). It renders nothing. `<!-- answer: C -->` marks the correct option of
+a check question; it renders nothing and is not a speaker note.
 
 Any other comment is a speaker note. Several comments on one slide become
 several note paragraphs.

@@ -17,6 +17,8 @@ export interface RenderedPreview {
   aspectRatio?: number
   /** Stable `slide-id` per rendered slide; null when missing, invalid or duplicated. */
   slideIds?: (string | null)[]
+  /** Each slide's `answer` directive, for check questions. */
+  answers?: (string | null)[]
 }
 
 export interface RenderOptions {
@@ -94,7 +96,7 @@ export async function renderPreview(source: string, options: RenderOptions): Pro
   const dimensions = new DOMParser().parseFromString(html, 'text/html').querySelector('svg[data-marpit-svg]')?.getAttribute('viewBox')?.split(/\s+/).map(Number)
   const aspectRatio = dimensions && dimensions[3] > 0 ? dimensions[2] / dimensions[3] : 16 / 9
   const slideCss = mathCss ? rendered.css.replace(/@font-face\s*\{[^}]*\}/g, rule => rule.includes('KaTeX_') ? '' : rule) : rendered.css
-  return { html, css: `${slideCss}\n${mathCss}`, titles: slideTitles(html, options.language), notes: environment.marporaAllHidden ? [] : rendered.comments, positions: environment.marporaAllHidden ? [] : positions, slideIds: environment.marporaAllHidden ? [] : slideIdReport(environment.marporaSlides || []).ids, aspectRatio, theme, warning }
+  return { html, css: `${slideCss}\n${mathCss}`, titles: slideTitles(html, options.language), notes: environment.marporaAllHidden ? [] : rendered.comments, positions: environment.marporaAllHidden ? [] : positions, slideIds: environment.marporaAllHidden ? [] : slideIdReport(environment.marporaSlides || []).ids, answers: environment.marporaAllHidden ? [] : (environment.marporaSlides || []).map(slide => slide.answer), aspectRatio, theme, warning }
 }
 
 export function escapeAttribute(value: string): string {

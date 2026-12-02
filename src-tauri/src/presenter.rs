@@ -215,6 +215,84 @@ pub fn presentation_ink(
         .map_err(|e| e.to_string())
 }
 
+/// What the projected slide shows on top during a live classroom session:
+/// the join code, or the results of a question. Built by the presenter window.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Overlay {
+    Join {
+        code: String,
+        url: String,
+    },
+    Results {
+        question: String,
+        options: Vec<OverlayOption>,
+        answer: Vec<String>,
+        total: u32,
+    },
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct OverlayOption {
+    key: String,
+    text: String,
+    count: u32,
+}
+
+#[derive(Clone, Serialize)]
+struct OverlayEvent {
+    id: String,
+    overlay: Option<Overlay>,
+}
+
+fn valid_overlay(overlay: &Overlay) -> bool {
+    match overlay {
+        Overlay::Join { code, url } => {
+            code.len() == 6
+                && code.chars().all(|c| c.is_ascii_alphanumeric())
+                && url.len() <= 200
+                && (url.starts_with("https://") || url.starts_with("http://"))
+        }
+        Overlay::Results {
+            question,
+            options,
+            answer,
+            ..
+        } => {
+            question.chars().count() <= 300
+                && (2..=8).contains(&options.len())
+                && options
+                    .iter()
+                    .all(|o| o.key.len() == 1 && o.text.chars().count() <= 200)
+                && answer.len() <= 8
+        }
+    }
+}
+
+#[tauri::command]
+pub fn presentation_overlay(
+    app: tauri::AppHandle,
+    window: WebviewWindow,
+    state: tauri::State<'_, Presentation>,
+    id: String,
+    overlay: Option<Overlay>,
+) -> Result<(), String> {
+    main_only(window.label())?;
+    let active = state.0.lock().map_err(|e| e.to_string())?;
+    if !active.as_ref().is_some_and(|s| s.snapshot.id == id) {
+        return Err("MAR_PORA:presentationExpired".into());
+    }
+    if overlay.as_ref().is_some_and(|o| !valid_overlay(o)) {
+        return Err("MAR_PORA:invalidPresentation".into());
+    }
+    app.emit_to(
+        label(&id),
+        "presentation-overlay",
+        OverlayEvent { id, overlay },
+    )
+    .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn presentation_fullscreen(
     window: WebviewWindow,

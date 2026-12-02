@@ -22,7 +22,8 @@
     "cli": "node scripts/marpora.mjs",
     "test:cli": "node --test tests/cli.test.mjs",
     "build:web": "node scripts/sync-pdf-assets.mjs && vite build --mode web --base /app/ --outDir dist-web",
-    "test:web": "playwright test --config playwright.web.config.ts"
+    "test:web": "playwright test --config playwright.web.config.ts",
+    "test:live": "npm --prefix live test && playwright test --config playwright.live.config.ts"
   },
   "dependencies": {
     "@codemirror/commands": "^6.8.1",
@@ -41,6 +42,7 @@
     "katex": "^0.18.2",
     "markdown-it": "^14.1.0",
     "pdfjs-dist": "6.5.438",
+    "qrcode-generator": "1.4.4",
     "svelte": "^5.43.0",
     "yaml": "^2.8.1"
   },

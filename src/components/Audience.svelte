@@ -6,10 +6,13 @@
   import { keyAction, type AudienceSnapshot, type SlidePosition, type PresentationAction } from '../lib/presentation'
   import SlideSurface from './SlideSurface.svelte'
   import InkLayer from './InkLayer.svelte'
+  import LiveOverlay from './LiveOverlay.svelte'
+  import type { AudienceOverlay } from '../lib/live'
   import { mergeInk, type InkPages, type InkPage } from '../lib/ink'
   let { id }: { id: string } = $props()
   let snapshot = $state<AudienceSnapshot | null>(null), error = $state(''), ended = $state(false)
   let fullscreenError = $state('')
+  let overlay = $state<AudienceOverlay | null>(null)
   let channel: BroadcastChannel | undefined
   let pending: SlidePosition | undefined
   let pendingInk: InkPages = {}
@@ -55,6 +58,7 @@
         if (data.kind === 'snapshot') receive(data.snapshot)
         if (data.kind === 'position') position(data.position)
         if (data.kind === 'ink') receiveInk(data.slide, data.page)
+        if (data.kind === 'overlay') overlay = data.overlay ?? null
         if (data.kind === 'ended') ended = true
       }
       markReady = () => channel?.postMessage({ kind: 'ready', id })
@@ -69,6 +73,9 @@
       const stopInk = await listen<{ id: string; slide: number; page: InkPage }>('presentation-ink', ({ payload }) => { if (payload.id === id) receiveInk(payload.slide, payload.page) })
       if (disposed) { stopInk(); return }
       cleanups.push(stopInk)
+      const stopOverlay = await listen<{ id: string; overlay: AudienceOverlay | null }>('presentation-overlay', ({ payload }) => { if (payload.id === id) overlay = payload.overlay })
+      if (disposed) { stopOverlay(); return }
+      cleanups.push(stopOverlay)
       const data = await invoke<AudienceSnapshot>('presentation_snapshot', { id })
       if (disposed) return
       markReady = () => { void invoke('presentation_ready', { id }).catch(cause => { error = errorMessage(cause, data.language) }) }
@@ -82,7 +89,7 @@
   {#if fullscreenError}<div class="fullscreen-error" role="status">{fullscreenError}</div>{/if}
   {#if error}<div class="audience-message" role="alert">{error}</div>
   {:else if ended}<div class="audience-message">{t('presentationEnded')}</div>
-  {:else if snapshot}<div class="audience-slide" style:--deck-ratio={snapshot.deck.aspectRatio}><SlideSurface deck={snapshot.deck} slide={snapshot.position.slide} step={snapshot.position.step} title={t('audienceSlide')} interactive={true} onkey={keyboard} onready={() => markReady()}/><InkLayer slide={snapshot.position.slide} aspectRatio={snapshot.deck.aspectRatio} strokes={snapshot.ink?.[snapshot.position.slide]?.strokes} language={snapshot.language} onchange={(slide, change) => action({ kind: 'ink', slide, change })} onfullscreen={() => { void fullscreen() }} onnavigate={snapshot.deck.html.includes('<video') ? undefined : kind => action({ kind })}/></div>
+  {:else if snapshot}<div class="audience-slide" style:--deck-ratio={snapshot.deck.aspectRatio}><SlideSurface deck={snapshot.deck} slide={snapshot.position.slide} step={snapshot.position.step} title={t('audienceSlide')} interactive={true} onkey={keyboard} onready={() => markReady()}/><InkLayer slide={snapshot.position.slide} aspectRatio={snapshot.deck.aspectRatio} strokes={snapshot.ink?.[snapshot.position.slide]?.strokes} language={snapshot.language} onchange={(slide, change) => action({ kind: 'ink', slide, change })} onfullscreen={() => { void fullscreen() }} onnavigate={snapshot.deck.html.includes('<video') ? undefined : kind => action({ kind })}/>{#if overlay}<LiveOverlay {overlay} language={snapshot.language}/>{/if}</div>
   {:else}<div class="audience-message" role="status">{t('preparingPresentation')}</div>{/if}
 </div>
 <style>.fullscreen-error { position: absolute; top: 12px; left: 12px; z-index: 4; max-width: 80%; padding: 8px 12px; border-radius: 6px; background: #151b27; color: #fff; font-size: 14px; }</style>

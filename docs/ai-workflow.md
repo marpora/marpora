@@ -76,6 +76,10 @@ Rules for people and agents editing a deck:
 
 Other Marp renderers (Marp CLI, the VS Code extension) do not know the directive and show it as a presenter note unless their engine registers it: `marp.customDirectives.local['slide-id'] = () => ({})`.
 
+## Live classroom feedback
+
+In the presenter console, **Start live session** shows a join code and QR code on the projected slide. Students answer check questions anonymously on their phones and can say they are lost or that the pace is too fast. A slide whose list items start `A.`, `B.`, `C.` becomes a question; `<!-- answer: C -->` marks the correct option. When the session ends, `.marpora/sessions/<deck>-<time>.json` is written beside the deck with every answer and signal keyed by `slide-id`. An agent revising the deck can read those files to see where the audience struggled. See [live/README.md](../live/README.md) for the protocol, privacy and record format.
+
 ## Refresh and conflicts
 
 The desktop editor checks the active saved Markdown document on focus and every three seconds. File size and modification time avoid rereading an unchanged file. A clean document reloads from disk while CodeMirror maps the cursor and preserves undo. Inactive documents are checked when activated or on the next interval.

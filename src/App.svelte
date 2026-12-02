@@ -13,6 +13,8 @@
   import Presenter from './components/Presenter.svelte'
   import PresentationSetup from './components/PresentationSetup.svelte'
   import InkSaveDialog from './components/InkSaveDialog.svelte'
+  import LivePanel from './components/LivePanel.svelte'
+  import { LiveHost, liveServiceConfigured, quizzesFromHtml, resultsOverlay, sessionFile, sha256, type LiveRecord, type LiveState, type Quiz } from './lib/live'
   import { hasInk, type InkPages } from './lib/ink'
   import { PresentationHost } from './lib/presentation-host'
   import { keyAction, type PresenterSession } from './lib/presentation'
@@ -79,6 +81,13 @@
   let inkSave = $state<{ result: RenderedPreview; path: string | null; label: string; ink: InkPages } | null>(null), inkSaveError = $state('')
   let presenterSession = $state<PresenterSession | null>(null)
   let presenterHost: PresentationHost | null = null
+  // Live classroom: optional, started from the presenter console.
+  let presented: { result: RenderedPreview; path: string | null; label: string; source: string } | null = null
+  let live = $state<LiveState | null>(null), liveStarting = $state(false), liveOverlay = $state<'join' | 'results' | null>(null)
+  let liveDeck = $state.raw<{ quizzes: (Quiz | null)[]; slideIds: (string | null)[]; titles: string[]; path: string | null; sha256: string } | null>(null)
+  let liveError = $state(''), liveSaved = $state<string | null>(null)
+  let liveHost: LiveHost | null = null
+  let liveSlide = -1
   let presentButton = $state<HTMLButtonElement>()
   let closing = false
   const dirty = $derived(isDirty(active))
@@ -350,10 +359,12 @@
     if (presenterHost || presenterStarting || inkSave || busy || fileBusy || exporting || !slideCount) return
     presenterStarting = true; error = ''
     const tabId = activeId, deck = { result, path, label }
+    presented = { ...deck, source: active.text }
     const host = new PresentationHost({ result, path, title: label, language: preferences.language, slide, monitorId }, session => {
       presenterSession = session; presenterSetup = false
     }, (reason, lastSlide, ink) => {
       if (presenterHost !== host) return
+      if (liveHost) void endLive()
       presenterSession = null; presenterSetup = false; presenterStarting = false; presenterHost = null
       const tab = tabs.find(tab => tab.id === tabId)
       if (tab) tab.slide = lastSlide
@@ -365,6 +376,74 @@
     try { await host.start() }
     catch (cause) { if (presenterHost === host) { await host.stop(); }; error = t('presenterFailed', { error: errorMessage(cause, preferences.language) }) }
     finally { presenterStarting = false }
+  }
+  function setLiveOverlay(kind: 'join' | 'results' | null) {
+    liveOverlay = kind
+    if (kind === 'join' && live) presenterHost?.overlay({ kind: 'join', code: live.code, url: live.joinUrl })
+    else if (kind === 'results' && live?.poll) presenterHost?.overlay(resultsOverlay(live.poll))
+    else presenterHost?.overlay(null)
+  }
+  function syncLiveSlide() {
+    if (!liveHost || !liveDeck || !presenterSession) return
+    const index = presenterSession.position.slide
+    liveHost.showSlide({ index, id: liveDeck.slideIds[index] ?? null, title: liveDeck.titles[index] || '' })
+    if (index !== liveSlide && liveOverlay === 'results') setLiveOverlay(null)
+    liveSlide = index
+  }
+  $effect(() => { if (presenterSession?.position.slide !== undefined && live) untrack(syncLiveSlide) })
+  async function startLive() {
+    if (liveHost || liveStarting || !presenterSession || !presented) return
+    if (desktop && !presented.path) { liveError = t('liveNeedsSaved'); return }
+    liveStarting = true; liveError = ''
+    try {
+      const deck = presented, titles = presenterSession.deck.titles
+      liveDeck = { quizzes: quizzesFromHtml(deck.result.html, deck.result.answers), slideIds: deck.result.slideIds || [], titles, path: deck.path, sha256: await sha256(deck.source) }
+      const host = await LiveHost.start(deck.label.replace(/\.(?:md|markdown|mdown|txt)$/i, ''), titles.length, state => {
+        if (liveHost !== host) return
+        live = state
+        if (liveOverlay === 'results' && state.poll) presenterHost?.overlay(resultsOverlay(state.poll))
+      })
+      if (!presenterSession) { host.dispose(); return }
+      liveHost = host; live = host.state; liveSlide = -1
+      syncLiveSlide()
+      setLiveOverlay('join')
+    } catch (cause) {
+      liveDeck = null
+      liveError = cause instanceof Error && cause.message.startsWith('MAR_PORA:') ? errorMessage(cause, preferences.language) : t('liveUnavailable')
+    } finally { liveStarting = false }
+  }
+  function openLivePoll() {
+    const index = presenterSession?.position.slide ?? -1, quiz = liveDeck?.quizzes[index]
+    if (!liveHost || !liveDeck || !quiz) return
+    if (liveOverlay === 'results') setLiveOverlay(null)
+    liveHost.openPoll({ index, id: liveDeck.slideIds[index] ?? null, title: liveDeck.titles[index] || '' }, quiz)
+  }
+  function revealLivePoll() { liveHost?.reveal(); setLiveOverlay('results') }
+  async function endLive() {
+    const host = liveHost, deck = liveDeck
+    if (!host || !deck) return
+    setLiveOverlay(null)
+    liveHost = null
+    try { await saveLiveRecord(await host.finish(), deck) }
+    catch (cause) { error = errorMessage(cause, preferences.language); liveError = error }
+    finally { live = null; liveDeck = null; liveOverlay = null }
+  }
+  async function saveLiveRecord(record: LiveRecord, deck: NonNullable<typeof liveDeck>) {
+    const file = sessionFile(record, deck)
+    // Keep a copy until it is safely on disk; the service deletes its own.
+    try { localStorage.setItem('marpora.live.unsaved', file.content) } catch { /* Optional backup. */ }
+    if (desktop && deck.path) {
+      const { invoke } = await import('@tauri-apps/api/core')
+      liveSaved = await invoke<string>('save_session_record', { documentPath: deck.path, stamp: file.stamp, content: file.content })
+    } else {
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(new Blob([file.content], { type: 'application/json' }))
+      link.download = file.name
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+      liveSaved = file.name
+    }
+    try { localStorage.removeItem('marpora.live.unsaved') } catch { /* Optional backup. */ }
   }
   function cancelPresentation() {
     presenterSetup = false
@@ -511,6 +590,7 @@
     <div class="notice" role="status">{result.warning}</div>
   {/if}
 
+  {#if liveSaved}<div class="notice" role="status" data-testid="live-saved"><span>{t('liveSaved', { path: liveSaved })}</span><button onclick={() => liveSaved = null}>{t('close')}</button></div>{/if}
   {#if exported}<div class="notice" role="status"><span>{t('exported', { name: fileName(exported) })}</span>{#if desktop}<button onclick={previewExport}>{t('openExport')}</button>{/if}<button onclick={() => exported = null}>{t('close')}</button></div>{/if}
   <div class="content-shell">
     {#if sidebar}<aside class="folder-sidebar" aria-label={t('folder')}>
@@ -588,7 +668,8 @@
 
 {#if presenterSetup}<PresentationSetup language={preferences.language} starting={presenterStarting} onstart={startPresentation} onclose={cancelPresentation}/>{/if}
 {#if inkSave}<InkSaveDialog language={preferences.language} pages={Object.values(inkSave.ink).filter(page => page.strokes.length).length} busy={exporting} error={inkSaveError} onsave={format => { void saveInk(format) }} ondiscard={closeInkSave}/>{/if}
-{#if presenterSession}<Presenter session={presenterSession} onshowaudience={() => presenterHost?.showAudience()} onaction={action => presenterHost?.action(action)}/>{/if}
+{#if presenterSession}<Presenter session={presenterSession} onshowaudience={() => presenterHost?.showAudience()} onaction={action => presenterHost?.action(action)} {liveStarting} onlivestart={desktop || liveServiceConfigured ? () => { void startLive() } : undefined} liveBar={live ? liveBar : undefined} notice={liveError} ondismiss={() => liveError = ''}/>{/if}
+{#snippet liveBar()}{#if live && presenterSession}<LivePanel {live} quiz={liveDeck?.quizzes[presenterSession.position.slide] ?? null} slide={presenterSession.position.slide} overlay={liveOverlay} language={preferences.language} onopen={openLivePoll} onclose={() => liveHost?.closePoll()} onreveal={revealLivePoll} ontogglejoin={() => setLiveOverlay(liveOverlay === 'join' ? null : 'join')} onhideresults={() => setLiveOverlay(null)} onend={() => { void endLive() }}/>{/if}{/snippet}
 
 {#if templatesOpen}<TemplateLibrary language={preferences.language} packs={templatePacks} initialId={templateInitial} canApply={active.kind === 'markdown' && !!editor} oncreate={createTemplate} onapply={applyTemplate} onimport={importTemplate} onclose={closeTemplates}/>{/if}
 

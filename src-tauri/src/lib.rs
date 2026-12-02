@@ -15,6 +15,7 @@ use tauri_plugin_dialog::DialogExt;
 mod assets;
 mod export;
 mod presenter;
+mod sessions;
 mod updates;
 mod workspace;
 
@@ -651,6 +652,8 @@ pub fn run() {
             presenter::presentation_focus,
             presenter::presentation_update,
             presenter::presentation_ink,
+            presenter::presentation_overlay,
+            sessions::save_session_record,
             presenter::presentation_fullscreen,
             presenter::presentation_action,
             presenter::presentation_ready,
