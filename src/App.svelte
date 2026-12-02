@@ -13,6 +13,8 @@
   import Presenter from './components/Presenter.svelte'
   import PresentationSetup from './components/PresentationSetup.svelte'
   import InkSaveDialog from './components/InkSaveDialog.svelte'
+  import AccountDialog from './components/AccountDialog.svelte'
+  import { cloudAvailable, fetchAccount, forgetToken, rememberedEmail, rememberEmail, storedToken, CloudError } from './lib/cloud'
   import LivePanel from './components/LivePanel.svelte'
   import { LiveHost, liveServiceConfigured, quizzesFromHtml, resultsOverlay, sessionFile, sha256, slideIdUpgrade, type LiveRecord, type LiveState, type Quiz } from './lib/live'
   import { hasInk, type InkPages } from './lib/ink'
@@ -43,6 +45,18 @@
   let templatePacks = $state<ThemePack[]>([...builtins])
   let templatesButton = $state<HTMLButtonElement>()
   let preferencesOpen = $state(false)
+  // Optional Marpora Cloud account (desktop). The token itself stays in the OS keychain.
+  let cloudUser = $state<{ email: string; token: string } | null>(null), accountOpen = $state(false)
+  async function restoreAccount() {
+    // Touch the keychain only if this installation has signed in before.
+    const email = rememberedEmail()
+    if (!cloudAvailable || !email) return
+    const token = await storedToken().catch(() => null)
+    if (!token) { rememberEmail(null); return }
+    cloudUser = { email, token }
+    try { const account = await fetchAccount(token); if (cloudUser?.token === token) { cloudUser = { email: account.email, token }; rememberEmail(account.email) } }
+    catch (cause) { if (cause instanceof CloudError && cause.code === 'unauthorized' && cloudUser?.token === token) { cloudUser = null; rememberEmail(null); await forgetToken().catch(() => {}) } }
+  }
   let updates = $state<UpdateCenter>(), updatesOpen = $state(false), updateInstalling = $state(false)
   let exportOpen = $state(false)
   let systemDark = $state(window.matchMedia('(prefers-color-scheme: dark)').matches)
@@ -479,7 +493,7 @@
   }
   function keyboard(event: KeyboardEvent, fromPreview = false) {
     if (event.isComposing || ((event.target as Element)?.nodeType === 1 && (event.target as Element).closest('video,audio'))) return
-    if (aiOpen || webHelp || creatingFile || updatesOpen || updateInstalling || inkSave) return
+    if (aiOpen || webHelp || creatingFile || updatesOpen || updateInstalling || inkSave || accountOpen) return
     if (templatesOpen) { if (event.key === 'Escape') { event.preventDefault(); closeTemplates() }; return }
     if (presenterSession) { const action = keyAction(event); if (action) { event.preventDefault(); presenterHost?.action(action) }; return }
     if (presenterSetup) { if (event.key === 'Escape') { event.preventDefault(); cancelPresentation() }; return }
@@ -502,6 +516,7 @@
   function beforeUnload(event: BeforeUnloadEvent) { if (tabs.some(isDirty)) { event.preventDefault(); event.returnValue = '' } }
   function resize(event: PointerEvent) { if (!dragging) return; const rect = workspace!.getBoundingClientRect(); split = Math.max(25, Math.min(75, (event.clientX - rect.left) / rect.width * 100)) }
   onMount(() => {
+    void restoreAccount()
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     const updateSystemTheme = () => { systemDark = media.matches }
     media.addEventListener('change', updateSystemTheme)
@@ -594,7 +609,7 @@
       <button type="button" class="quiet-button" bind:this={templatesButton} onclick={showTemplates} disabled={fileBusy || exporting}>{t('templates')}</button>
       <div class="preferences-anchor">
         <button class="icon-button" aria-label={t('preferences')} title={t('preferences')} aria-expanded={preferencesOpen} onclick={() => preferencesOpen = !preferencesOpen}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5h12M4 10h12M4 15h12"/><circle cx="7" cy="5" r="2"/><circle cx="13" cy="10" r="2"/><circle cx="8" cy="15" r="2"/></svg></button>
-        {#if preferencesOpen}<PreferencesPanel value={preferences} onchange={(value) => preferences = value} onclose={() => preferencesOpen = false} onupdates={() => { preferencesOpen = false; void updates?.open() }}/>{/if}
+        {#if preferencesOpen}<PreferencesPanel value={preferences} onchange={(value) => preferences = value} onclose={() => preferencesOpen = false} account={cloudUser} onaccount={cloudAvailable ? () => { preferencesOpen = false; accountOpen = true } : undefined} onupdates={() => { preferencesOpen = false; void updates?.open() }}/>{/if}
       </div>
       <div class="export-anchor"><button class="quiet-button" disabled={exporting || active.kind === 'pdf'} aria-expanded={exportOpen} onclick={() => exportOpen = !exportOpen}>{exporting ? t('exporting') : t('export')}</button>{#if exportOpen}<div class="export-menu"><button onclick={() => exportFile('html')}>{t('exportHtml')}</button><button onclick={() => exportFile('pdf')}>{t('exportPdf')}</button></div>{/if}</div>
       <div class="layout-controls" class:read-only={active.kind !== 'markdown'} aria-label={t('layout')}>
@@ -694,6 +709,7 @@
 </div>
 
 {#if presenterSetup}<PresentationSetup language={preferences.language} starting={presenterStarting} onstart={startPresentation} onclose={cancelPresentation}/>{/if}
+{#if accountOpen}<AccountDialog language={preferences.language} signedIn={cloudUser} onsignedin={(email, token) => { cloudUser = { email, token }; rememberEmail(email) }} onsignedout={() => { cloudUser = null; rememberEmail(null) }} onclose={() => accountOpen = false}/>{/if}
 {#if inkSave}<InkSaveDialog language={preferences.language} pages={Object.values(inkSave.ink).filter(page => page.strokes.length).length} busy={exporting} error={inkSaveError} onsave={format => { void saveInk(format) }} ondiscard={closeInkSave}/>{/if}
 {#if presenterSession}<Presenter session={presenterSession} onshowaudience={() => presenterHost?.showAudience()} onaction={action => presenterHost?.action(action)} {liveStarting} onlivestart={desktop || liveServiceConfigured ? requestLive : undefined} offer={liveIdOffer ? { message: t('liveIdsOffer', { count: liveIdOffer.count }), actions: [{ label: t('liveIdsAdd'), primary: true, onclick: () => { void addSlideIdsAndStartLive() } }, { label: t('liveIdsSkip'), onclick: () => { liveIdOffer = null; void startLive() } }] } : undefined} liveBar={live ? liveBar : undefined} notice={liveError} ondismiss={() => liveError = ''}/>{/if}
 {#snippet liveBar()}{#if live && presenterSession}<LivePanel {live} quiz={liveDeck?.quizzes[presenterSession.position.slide] ?? null} slide={presenterSession.position.slide} overlay={liveOverlay} language={preferences.language} onopen={openLivePoll} onclose={() => liveHost?.closePoll()} onreveal={revealLivePoll} ontogglejoin={() => setLiveOverlay(liveOverlay === 'join' ? null : 'join')} onhideresults={() => setLiveOverlay(null)} onend={() => { void endLive() }}/>{/if}{/snippet}

@@ -12,6 +12,7 @@ use tauri::{
     Emitter, Manager,
 };
 use tauri_plugin_dialog::DialogExt;
+mod account;
 mod assets;
 mod export;
 mod presenter;
@@ -654,6 +655,9 @@ pub fn run() {
             presenter::presentation_ink,
             presenter::presentation_overlay,
             sessions::save_session_record,
+            account::account_token_get,
+            account::account_token_set,
+            account::account_token_delete,
             presenter::presentation_fullscreen,
             presenter::presentation_action,
             presenter::presentation_ready,
