@@ -5,6 +5,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { Marp } from '@marp-team/marp-core'
 import { parse } from 'yaml'
+import { slideIds, slideIdReport, assignSlideIds } from '../src/lib/slide-ids.mjs'
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
 const MAX = 16 * 1024 * 1024
@@ -15,8 +16,9 @@ const help = `Marpora local AI CLI (Node.js 24+)
   read <file> [--workspace <directory>]     Return source and SHA-256 revision
   write <file> --stdin [--expected <sha>]    Create or update UTF-8 Markdown
   check <file> [--workspace <directory>]    Validate and render Marp syntax
+  ids <file> [--workspace <directory>]      Give every slide a stable slide-id
   templates                               List included presentation packs
-  create <file> --template <name>           Create from orbit/chalk/thesis/brief
+  create <file> --template <name>           Create from a built-in pack (see templates)
 
 All output is JSON. Workspace defaults to the current directory.
 Existing writes require --expected with the SHA from read. No API key, cloud,
@@ -95,12 +97,39 @@ async function list(root, directory = root) {
 }
 async function templates() {
   const packs = []
-  for (const name of ['orbit', 'chalk', 'thesis', 'brief']) {
+  for (const name of JSON.parse(await readFile(join(checkout, 'templates', 'builtins.json'), 'utf8'))) {
     const folder = join(checkout, 'templates', name)
     const files = await readdir(folder)
     packs.push({ name, starter: files.find(file => extname(file) === '.md'), folder })
   }
   return packs
+}
+async function themes() {
+  const css = []
+  for (const pack of await templates()) {
+    for (const file of await readdir(pack.folder)) if (file.endsWith('.css')) css.push(await readFile(join(pack.folder, file), 'utf8'))
+  }
+  // The editor always includes the UIC course theme; check against the same set.
+  css.push(await readFile(join(checkout, 'examples', 'uic', 'theme', 'uic-cs.css'), 'utf8'))
+  return css
+}
+function renderDeck(text, css) {
+  const marp = new Marp({ html: true, script: false })
+  for (const theme of css) marp.themeSet.add(theme)
+  slideIds(marp)
+  const env = {}
+  const rendered = marp.render(text, env)
+  return { marp, rendered, slides: env.marporaSlides || [] }
+}
+async function deck(root, name) {
+  const path = await target(root, name); const { text, bytes } = await source(path)
+  const header = text.match(/^\uFEFF?---\s*\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)
+  const frontmatter = header ? parse(header[1]) : null
+  if (!frontmatter || frontmatter.marp !== true) throw new Error('Set marp: true in YAML front matter')
+  const { marp, rendered, slides } = renderDeck(text, await themes())
+  const theme = frontmatter.theme || 'default'
+  if (!marp.themeSet.has(theme)) throw new Error(`Unknown theme: ${theme}`)
+  return { text, bytes, rendered, slides, theme }
 }
 async function main() {
   if (process.argv.includes('--help') || process.argv.includes('-h') || process.argv.length < 3) { console.log(help); return }
@@ -130,25 +159,28 @@ async function main() {
   }
   if (command === 'create') {
     const pack = (await templates()).find(pack => pack.name === flags.template)
-    if (!pack?.starter) throw new Error('Choose --template orbit, chalk, thesis or brief')
+    if (!pack?.starter) throw new Error(`Choose --template ${(await templates()).map(pack => pack.name).join(', ')}`)
     // Marpora ships the named themes; external renderers must load the pack CSS.
     const bytes = await readFile(join(pack.folder, pack.starter))
     const result = await write(root, name, bytes)
     console.log(JSON.stringify({ ...result, theme: pack.name, note: 'Marpora includes this theme offline. Other renderers need the pack CSS.' })); return
   }
   if (command === 'check') {
-    const path = await target(root, name); const { text, bytes } = await source(path)
-    const header = text.match(/^\uFEFF?---\s*\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)
-    const frontmatter = header ? parse(header[1]) : null
-    if (!frontmatter || frontmatter.marp !== true) throw new Error('Set marp: true in YAML front matter')
-    const marp = new Marp({ html: true, script: false })
-    for (const pack of await templates()) {
-      for (const file of await readdir(pack.folder)) if (file.endsWith('.css')) marp.themeSet.add(await readFile(join(pack.folder, file), 'utf8'))
-    }
-    const rendered = marp.render(text)
-    const theme = frontmatter.theme || 'default'
-    if (!marp.themeSet.has(theme)) throw new Error(`Unknown theme: ${theme}`)
-    console.log(JSON.stringify({ valid: true, slides: rendered.comments.length, theme, sha256: hash(bytes), note: 'Syntax/render check; review layout and linked assets in Marpora.' })); return
+    const { bytes, rendered, slides, theme } = await deck(root, name)
+    const report = slideIdReport(slides)
+    const slideId = { missing: report.missing.length, invalid: report.invalid.length, duplicate: report.duplicate.length, extra: report.extra.length }
+    const ids = slideId.missing + slideId.invalid + slideId.duplicate ? 'Run ids to give every slide a unique slide-id.' : undefined
+    console.log(JSON.stringify({ valid: true, slides: rendered.comments.length, theme, sha256: hash(bytes), slideIds: report.ids, slideIdIssues: slideId, ...(ids && { action: ids }), note: 'Syntax/render check; review layout and linked assets in Marpora.' })); return
+  }
+  if (command === 'ids') {
+    const { text, bytes, slides } = await deck(root, name)
+    const { text: next, ids, changes } = assignSlideIds(text, slides)
+    if (!changes.length) { console.log(JSON.stringify({ path: name, sha256: hash(bytes), slideIds: ids, changes })); return }
+    // Verify the result before writing: same slide count, every ID now valid and unique.
+    const after = slideIdReport(renderDeck(next, await themes()).slides)
+    if (after.ids.length !== slides.length || after.ids.some(id => id === null)) throw new Error('Could not place slide IDs safely; add them by hand')
+    const result = await write(root, name, Buffer.from(next, 'utf8'), hash(bytes))
+    console.log(JSON.stringify({ ...result, slideIds: after.ids, changes })); return
   }
   throw new Error(`Unknown command: ${command}`)
 }

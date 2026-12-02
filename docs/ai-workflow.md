@@ -31,9 +31,10 @@ node scripts/marpora.mjs create deck.md --workspace /path/to/my-talk --template 
 node scripts/marpora.mjs list --workspace /path/to/my-talk
 node scripts/marpora.mjs read deck.md --workspace /path/to/my-talk
 node scripts/marpora.mjs check deck.md --workspace /path/to/my-talk
+node scripts/marpora.mjs ids deck.md --workspace /path/to/my-talk
 ```
 
-Commands return JSON; errors go to stderr with a nonzero exit code. The workspace defaults to the current directory. Built-in template names are `orbit`, `chalk`, `thesis` and `brief`. They use themes shipped in Marpora; an external Marp renderer must load the matching CSS from `templates/<name>/theme.css`.
+Commands return JSON; errors go to stderr with a nonzero exit code. The workspace defaults to the current directory. Built-in template names are `orbit`, `chalk`, `thesis`, `brief`, `lecture`, `nordic` and `mono` (`templates` lists them). They use themes shipped in Marpora; an external Marp renderer must load the matching CSS from `templates/<name>/theme.css`.
 
 To create a file, send UTF-8 Markdown on stdin:
 
@@ -50,6 +51,30 @@ node scripts/marpora.mjs write deck.md --workspace /path/to/my-talk --stdin --ex
 Writes use a sibling temporary file and atomic replacement. Cooperating CLI writers use an exclusive lock. A second content check detects ordinary concurrent changes, but this is optimistic local-file coordination rather than a filesystem transaction with arbitrary third-party applications. A terminated CLI may leave a `.marpora-lock` file; check that no CLI writer remains before removing that lock.
 
 Paths must stay inside the selected workspace. Symlink files and paths resolving outside it are rejected. Document writes are limited to 16 MB. `check` parses YAML and renders the supported Marp syntax; it does not claim to validate layout, factual accuracy, every custom extension, or the existence of linked assets.
+
+## Stable slide IDs
+
+A slide's number changes whenever a slide is inserted or removed. Feedback, ink and AI revisions need to stay attached to the same slide, so each slide can carry an ID:
+
+```md
+---
+
+<!-- slide-id: s-k3x9q2 -->
+## Ownership moves
+```
+
+The comment renders nothing and never appears in presenter notes. The rendered `<section>` carries `data-slide-id`. IDs use letters, digits, `-` and `_` (at most 64 characters, starting with a letter or digit) and must be unique within a deck.
+
+`check` reports each slide's ID and counts missing, invalid, duplicated or extra ones. `ids` fills the gaps: it adds an ID comment to each slide without one and replaces invalid or duplicated values (the first slide using an ID keeps it). Existing valid IDs are never changed, and an up-to-date deck is not rewritten. With `headingDivider`, the ID goes below the heading that starts the slide.
+
+Rules for people and agents editing a deck:
+
+- Never change an existing ID. Editing a slide's content keeps its ID.
+- A new or copied slide gets a new ID; leave it out and run `ids`.
+- When splitting a slide, the part that keeps the original point keeps the ID.
+- Do not reuse the ID of a deleted slide.
+
+Other Marp renderers (Marp CLI, the VS Code extension) do not know the directive and show it as a presenter note unless their engine registers it: `marp.customDirectives.local['slide-id'] = () => ({})`.
 
 ## Refresh and conflicts
 

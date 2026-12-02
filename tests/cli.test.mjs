@@ -32,3 +32,25 @@ test('agent creates, reads, updates and checks a deck without overwriting concur
     assert.equal(run(root, ['check', 'template.md']).data.valid, true)
   } finally { await rm(root, { recursive: true, force: true }) }
 })
+
+test('ids gives every slide a stable ID once and check reports the gaps', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'marpora-cli-'))
+  try {
+    const deck = '---\nmarp: true\n---\n\n<!-- slide-id: intro -->\n# Hello\n\n---\n\n## Second\n\n---\n<!-- slide-id: intro -->\n## Copied\n'
+    assert.equal(run(root, ['write', 'deck.md', '--stdin'], deck).status, 0)
+    const before = run(root, ['check', 'deck.md']).data
+    assert.deepEqual(before.slideIds, ['intro', null, null])
+    assert.deepEqual(before.slideIdIssues, { missing: 1, invalid: 0, duplicate: 1, extra: 0 })
+    const assigned = run(root, ['ids', 'deck.md'])
+    assert.equal(assigned.status, 0)
+    assert.equal(assigned.data.slideIds[0], 'intro')
+    assert.equal(new Set(assigned.data.slideIds).size, 3)
+    const text = await readFile(join(root, 'deck.md'), 'utf8')
+    assert.match(text, /## Second/)
+    assert.equal(run(root, ['check', 'deck.md']).data.action, undefined)
+    const again = run(root, ['ids', 'deck.md']).data
+    assert.deepEqual(again.changes, [])
+    assert.deepEqual(again.slideIds, assigned.data.slideIds)
+    assert.equal(await readFile(join(root, 'deck.md'), 'utf8'), text)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})

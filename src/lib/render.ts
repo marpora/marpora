@@ -4,6 +4,7 @@ import { frontmatter } from './document'
 import type Token from 'markdown-it/lib/token.mjs'
 import { translator, type Language } from './i18n'
 import themeStyles from '../themes.css?raw'
+import { slideIds, slideIdReport, type SlideRecord } from './slide-ids.mjs'
 
 export interface RenderedPreview {
   html: string
@@ -14,6 +15,8 @@ export interface RenderedPreview {
   warning?: string
   positions?: number[]
   aspectRatio?: number
+  /** Stable `slide-id` per rendered slide; null when missing, invalid or duplicated. */
+  slideIds?: (string | null)[]
 }
 
 export interface RenderOptions {
@@ -60,6 +63,7 @@ export async function renderPreview(source: string, options: RenderOptions): Pro
   }
   if (options.themeCss) marp.themeSet.add(options.themeCss)
   uicEngine({ marp })
+  slideIds(marp)
   const positions: number[] = []
   const offsets = [0]
   for (let index = 0; index < source.length; index += 1) if (source[index] === '\n') offsets.push(index + 1)
@@ -82,7 +86,7 @@ export async function renderPreview(source: string, options: RenderOptions): Pro
     marp.use(katex({ fontPath: false, options: { trust: false, maxExpand: 1000 } }))
     mathCss = css
   }
-  const environment = { marporaSourceMap: true, marporaAllHidden: false }
+  const environment: { marporaSourceMap: boolean; marporaAllHidden: boolean; marporaSlides?: SlideRecord[] } = { marporaSourceMap: true, marporaAllHidden: false }
   const rendered = marp.render(source, environment)
   const theme = typeof header.data.theme === 'string' ? header.data.theme : 'default'
   const warning = header.error || (!marp.themeSet.has(theme) ? t('missingTheme', { name: theme }) : undefined)
@@ -90,7 +94,7 @@ export async function renderPreview(source: string, options: RenderOptions): Pro
   const dimensions = new DOMParser().parseFromString(html, 'text/html').querySelector('svg[data-marpit-svg]')?.getAttribute('viewBox')?.split(/\s+/).map(Number)
   const aspectRatio = dimensions && dimensions[3] > 0 ? dimensions[2] / dimensions[3] : 16 / 9
   const slideCss = mathCss ? rendered.css.replace(/@font-face\s*\{[^}]*\}/g, rule => rule.includes('KaTeX_') ? '' : rule) : rendered.css
-  return { html, css: `${slideCss}\n${mathCss}`, titles: slideTitles(html, options.language), notes: environment.marporaAllHidden ? [] : rendered.comments, positions: environment.marporaAllHidden ? [] : positions, aspectRatio, theme, warning }
+  return { html, css: `${slideCss}\n${mathCss}`, titles: slideTitles(html, options.language), notes: environment.marporaAllHidden ? [] : rendered.comments, positions: environment.marporaAllHidden ? [] : positions, slideIds: environment.marporaAllHidden ? [] : slideIdReport(environment.marporaSlides || []).ids, aspectRatio, theme, warning }
 }
 
 export function escapeAttribute(value: string): string {
