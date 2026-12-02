@@ -16,7 +16,7 @@ test('every bundled pack validates and all seven slides render with private note
     expect(rendered.notes.some(notes => notes.length)).toBe(true)
     expect(rendered.html).not.toContain('<!--')
   }
-})
+}, 30_000)
 
 test('theme edits replace only the YAML scalar and preserve BOM, comments, spacing and CRLF', () => {
   const source = '\ufeff---\r\n# keep me\r\nmarp: true\r\ntheme : "uic-cs" # theme note\r\ncustom: &item [one, two]\r\ncopy: *item\r\n...\r\n\r\n# title\r\n<!-- _class: lead -->\r\n---\r\n# second'

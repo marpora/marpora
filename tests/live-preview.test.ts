@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { Compartment, EditorState } from '@codemirror/state'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
+import { ensureSyntaxTree } from '@codemirror/language'
 import { history, undo, redo } from '@codemirror/commands'
 import { liveDecorations, liveFocus, livePreview, metadataRange } from '../src/lib/live-preview'
 import { uic } from '../src/lib/samples'
@@ -67,7 +68,10 @@ describe('lossless live editing', () => {
   })
 
   test('renders display widgets while retaining protected front matter and directives', () => {
-    const state = EditorState.create({ doc: source, extensions: [markdown({ base: markdownLanguage }), livePreview({ language: 'en', path: null })] })
+    let state = EditorState.create({ doc: source, extensions: [markdown({ base: markdownLanguage }), livePreview({ language: 'en', path: null })] })
+    // The initial parse has a small time budget; on a slow machine finish it, as the editor view would.
+    ensureSyntaxTree(state, state.doc.length, 10_000)
+    state = state.update({}).state
     const metadata = metadataRange(source)!
     const widgets: string[] = []
     state.field(liveDecorations).between(0, state.doc.length, (from, to, decoration) => {
