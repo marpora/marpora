@@ -25,11 +25,11 @@ export function recordId(record: Pick<LiveRecord, 'code' | 'startedAt'>): string
   return `${record.code}-${time.toISOString().replace(/\.\d{3}Z$/, 'Z').replace(/[-:]/g, '').replace('T', '-')}`
 }
 
-/** A version 1 record parsed from a session file, or null. */
+/** A version 1 or 2 record parsed from a session file, or null. */
 export function parseRecord(text: string): LiveRecord | null {
   try {
     const record = JSON.parse(text)
-    return record && record.version === 1 && Array.isArray(record.polls) && Array.isArray(record.signals) && recordId(record) ? record : null
+    return record && (record.version === 1 || record.version === 2) && Array.isArray(record.polls) && Array.isArray(record.signals) && recordId(record) ? record : null
   } catch { return null }
 }
 

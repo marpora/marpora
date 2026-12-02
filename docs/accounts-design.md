@@ -92,7 +92,7 @@
 
 ### 查看
 
-首版做在桌面端：一个"课堂历史"面板，按课程列出每次课堂（日期、文稿、人数、题数、"没听懂"次数）。点开能看每道题的作答分布和正确率、每页的"没听懂/太快"次数，也可以下载 JSON。网页版以后再说。
+首版做在桌面端：一个"课堂历史"面板，按课程列出每次课堂（日期、文稿、人数、题数、"没听懂"次数）。点开能看每道题的作答分布、正确率和"我不会"比例、每页被指出"最没听懂"的次数与"这里没听懂"按钮次数，也可以下载 JSON。网页版以后再说。
 
 ## 数据模型（D1）
 
@@ -147,7 +147,7 @@ CREATE TABLE records (
   deck_file TEXT, deck_sha256 TEXT, title TEXT,
   started_at TEXT NOT NULL, ended_at TEXT NOT NULL,
   participants INTEGER NOT NULL, polls INTEGER NOT NULL, signals INTEGER NOT NULL,
-  body TEXT NOT NULL,                  -- 完整记录 JSON（version 1）
+  body TEXT NOT NULL,                  -- 完整记录 JSON（version 1 或 2）
   uploaded_at TEXT NOT NULL,
   PRIMARY KEY (user_id, id)
 );
@@ -196,7 +196,7 @@ CORS 只放行桌面应用的来源（`tauri://localhost`、`http://tauri.localh
 1. **M1 云端服务：** `cloud/` Worker、D1 schema 与迁移、登录接口、发信、限流，Miniflare 测试覆盖登录、防滥用、删除。部署到 `api.marpora.com`，用 curl 走一遍登录。
 2. **M2 桌面登录：** 账户设置、验证码输入、钥匙串存取、退出与撤销设备。
 3. **M3 记录上传：** 课程绑定、结束课堂自动上传、待上传队列、补传已有记录。端到端测试：本地服务 + 编辑器 + 学生页面，结束后在云端查得到。
-4. **M4 课堂历史：** 列表与单次详情。从工具栏云朵菜单打开；按课程列出记录（日期、文稿、人数、题数、没听懂/太快次数），详情显示每题作答分布与正确率、各页反馈，可下载 JSON 或删除单条记录。端到端测试（`npm run test:live`）用真实的实时课堂服务出一份记录，上传到本地云端，再在历史面板里读回。
+4. **M4 课堂历史：** 列表与单次详情。从工具栏云朵菜单打开；按课程列出记录（日期、文稿、人数、题数、没听懂次数），详情显示每题作答分布、正确率与"我不会"比例、各页反馈，可下载 JSON 或删除单条记录。端到端测试（`npm run test:live`）用真实的实时课堂服务出一份记录，上传到本地云端，再在历史面板里读回。
 
 每一步都可以单独提交、单独用起来。
 

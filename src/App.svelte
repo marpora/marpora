@@ -20,7 +20,7 @@
   import LivePanel from './components/LivePanel.svelte'
   import CloudMenu from './components/CloudMenu.svelte'
   import SessionHistory from './components/SessionHistory.svelte'
-  import { LiveHost, liveServiceConfigured, quizzesFromHtml, resultsOverlay, sessionFile, sha256, slideIdUpgrade, type LiveRecord, type LiveState, type Quiz } from './lib/live'
+  import { LiveHost, liveServiceConfigured, quizzesFromHtml, resultsOverlay, segmentBefore, sessionFile, sha256, slideIdUpgrade, type LiveRecord, type LiveState, type Quiz } from './lib/live'
   import { hasInk, type InkPages } from './lib/ink'
   import { PresentationHost } from './lib/presentation-host'
   import { keyAction, type PresenterSession } from './lib/presentation'
@@ -544,7 +544,11 @@
     if (liveOverlay === 'results') setLiveOverlay(null)
     liveHost.openPoll({ index, id: liveDeck.slideIds[index] ?? null, title: liveDeck.titles[index] || '' }, quiz)
   }
-  function revealLivePoll() { liveHost?.reveal(); setLiveOverlay('results') }
+  function revealLivePoll() {
+    const poll = live?.poll, deck = liveDeck
+    liveHost?.reveal(poll && deck ? segmentBefore(poll.slide, deck.quizzes, deck.titles, deck.slideIds) : [])
+    setLiveOverlay('results')
+  }
   async function endLive() {
     const host = liveHost, deck = liveDeck
     if (!host || !deck) return
@@ -803,7 +807,7 @@
 {#if coursePrompt && cloudUser}<CourseDialog language={preferences.language} token={cloudUser.token} folder={folderName(coursePrompt.documentPath)} current={coursePrompt.current} earlier={coursePrompt.earlier.length} onchoose={(course, includeEarlier) => { void chooseCourse(course, includeEarlier) }} onlater={() => { if (coursePrompt) laterFolders.add(folderOf(coursePrompt.documentPath)); coursePrompt = null }}/>{/if}
 {#if inkSave}<InkSaveDialog language={preferences.language} pages={Object.values(inkSave.ink).filter(page => page.strokes.length).length} busy={exporting} error={inkSaveError} onsave={format => { void saveInk(format) }} ondiscard={closeInkSave}/>{/if}
 {#if presenterSession}<Presenter session={presenterSession} onshowaudience={() => presenterHost?.showAudience()} onaction={action => presenterHost?.action(action)} {liveStarting} onlivestart={desktop || liveServiceConfigured ? requestLive : undefined} offer={liveIdOffer ? { message: t('liveIdsOffer', { count: liveIdOffer.count }), actions: [{ label: t('liveIdsAdd'), primary: true, onclick: () => { void addSlideIdsAndStartLive() } }, { label: t('liveIdsSkip'), onclick: () => { liveIdOffer = null; void startLive() } }] } : undefined} liveBar={live ? liveBar : undefined} notice={liveError} ondismiss={() => liveError = ''}/>{/if}
-{#snippet liveBar()}{#if live && presenterSession}<LivePanel {live} quiz={liveDeck?.quizzes[presenterSession.position.slide] ?? null} slide={presenterSession.position.slide} overlay={liveOverlay} language={preferences.language} onopen={openLivePoll} onclose={() => liveHost?.closePoll()} onreveal={revealLivePoll} ontogglejoin={() => setLiveOverlay(liveOverlay === 'join' ? null : 'join')} onhideresults={() => setLiveOverlay(null)} onend={() => { void endLive() }}/>{/if}{/snippet}
+{#snippet liveBar()}{#if live && presenterSession}<LivePanel {live} quiz={liveDeck?.quizzes[presenterSession.position.slide] ?? null} slide={presenterSession.position.slide} overlay={liveOverlay} language={preferences.language} onopen={openLivePoll} onclose={() => liveHost?.closePoll()} onreveal={revealLivePoll} ontogglejoin={() => setLiveOverlay(liveOverlay === 'join' ? null : 'join')} onhideresults={() => setLiveOverlay(null)} onend={() => { void endLive() }} onjump={slide => presenterHost?.action({ kind: 'goto', slide })}/>{/if}{/snippet}
 
 {#if templatesOpen}<TemplateLibrary language={preferences.language} packs={templatePacks} initialId={templateInitial} canApply={active.kind === 'markdown' && !!editor} oncreate={createTemplate} onapply={applyTemplate} onimport={importTemplate} onclose={closeTemplates}/>{/if}
 

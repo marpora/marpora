@@ -321,9 +321,9 @@ async function updateCourse(request, env, user, id) {
 
 // ---------------------------------------------------------------- records --
 
-/** Validate a version 1 live session record; returns its summary columns. */
+/** Validate a version 1 or 2 live session record; returns its summary columns. */
 export function recordSummary(id, record) {
-  if (!record || typeof record !== 'object' || record.version !== 1) throw new HttpError(400, 'invalid_record')
+  if (!record || typeof record !== 'object' || (record.version !== 1 && record.version !== 2)) throw new HttpError(400, 'invalid_record')
   const { code, startedAt, endedAt, participants, polls, signals } = record
   if (typeof code !== 'string' || !Array.isArray(polls) || !Array.isArray(signals) || !Number.isInteger(participants) || participants < 0) throw new HttpError(400, 'invalid_record')
   if (typeof startedAt !== 'string' || typeof endedAt !== 'string' || Number.isNaN(Date.parse(endedAt))) throw new HttpError(400, 'invalid_record')
@@ -339,7 +339,9 @@ export function recordSummary(id, record) {
     participants,
     polls: polls.length,
     signals: signals.length,
-    lost: signals.filter(signal => signal?.kind === 'lost').length,
+    // "Didn't follow": lost-here taps plus slides named least clear after a question (version 2).
+    lost: signals.filter(signal => signal?.kind === 'lost').length
+      + polls.reduce((sum, poll) => sum + (Array.isArray(poll?.unclear?.votes) ? poll.unclear.votes.filter(vote => Number.isInteger(vote?.slide)).length : 0), 0),
     fast: signals.filter(signal => signal?.kind === 'fast').length,
   }
 }

@@ -6,6 +6,11 @@
 // anonymous and identified only by a random device token their browser keeps.
 // Ending a session returns the full record to the presenter; the object then
 // deletes everything after a grace period. Sessions nobody ends expire too.
+//
+// Students mostly look at their phones when a question is open, so feedback is
+// gathered there: every question has an "I don't know" choice, and after the
+// answer is revealed students may name the slide since the previous question
+// that was least clear to them. A single "lost here" button covers the rest.
 
 import { DurableObject } from 'cloudflare:workers'
 import { joinPage, joinScript, joinStyle } from './page.js'
@@ -18,7 +23,10 @@ const ENDED_EXPIRY = 24 * 60 * 60 * 1000
 const MAX_PARTICIPANTS = 1000
 const MAX_MESSAGE = 4096
 const SIGNAL_COOLDOWN = 15 * 1000
-const SIGNALS = new Set(['lost', 'fast'])
+const SIGNALS = new Set(['lost'])
+/** The "I don't know" choice every question offers besides its options. */
+const DONT_KNOW = '?'
+const MAX_SEGMENT = 40
 
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'authorization, content-type', 'access-control-max-age': '86400' }
 const json = (body, status = 200) => Response.json(body, { status, headers: { ...cors, 'cache-control': 'no-store' } })
@@ -107,6 +115,8 @@ export class LiveSession extends DurableObject {
         CREATE TABLE IF NOT EXISTS polls (id INTEGER PRIMARY KEY AUTOINCREMENT, slide INTEGER NOT NULL, slide_id TEXT, question TEXT NOT NULL, options TEXT NOT NULL, answer TEXT NOT NULL, opened_at INTEGER NOT NULL, closed_at INTEGER, revealed INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS votes (poll_id INTEGER NOT NULL, participant TEXT NOT NULL, choice TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (poll_id, participant));
         CREATE TABLE IF NOT EXISTS signals (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, slide INTEGER NOT NULL, slide_id TEXT, participant TEXT NOT NULL, at INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS segments (poll_id INTEGER PRIMARY KEY, slides TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS unclear (poll_id INTEGER NOT NULL, participant TEXT NOT NULL, slide INTEGER, at INTEGER NOT NULL, PRIMARY KEY (poll_id, participant));
       `)
     })
   }
@@ -187,7 +197,14 @@ export class LiveSession extends DurableObject {
         this.sql.exec('UPDATE polls SET closed_at = ? WHERE id = ? AND closed_at IS NULL', now, Number(this.meta('poll')) || 0)
         this.broadcast()
       } else if (message.type === 'reveal') {
-        this.sql.exec('UPDATE polls SET closed_at = COALESCE(closed_at, ?), revealed = 1 WHERE id = ?', now, Number(this.meta('poll')) || 0)
+        const id = Number(this.meta('poll')) || 0
+        this.sql.exec('UPDATE polls SET closed_at = COALESCE(closed_at, ?), revealed = 1 WHERE id = ?', now, id)
+        // The slides taught since the previous question, for "which part was least clear?".
+        const seen = new Set()
+        const slides = (Array.isArray(message.segment) ? message.segment : []).slice(0, MAX_SEGMENT)
+          .filter(slide => Number.isInteger(slide?.index) && slide.index >= 0 && !seen.has(slide.index) && seen.add(slide.index))
+          .map(slide => ({ index: slide.index, id: clip(slide.id, 64) || null, title: clip(slide.title, 200) }))
+        if (id && slides.length && !this.segment(id)) this.sql.exec('INSERT INTO segments (poll_id, slides) VALUES (?, ?)', id, JSON.stringify(slides))
         this.broadcast()
       }
       return
@@ -212,8 +229,16 @@ export class LiveSession extends DurableObject {
     if (!participant) return
     if (message.type === 'vote') {
       const poll = this.currentPoll()
-      if (!poll || poll.id !== message.poll || poll.closed_at || !JSON.parse(poll.options).some(option => option.key === message.choice)) return
+      if (!poll || poll.id !== message.poll || poll.closed_at || (message.choice !== DONT_KNOW && !JSON.parse(poll.options).some(option => option.key === message.choice))) return
       this.sql.exec('INSERT INTO votes (poll_id, participant, choice, at) VALUES (?, ?, ?, ?) ON CONFLICT(poll_id, participant) DO UPDATE SET choice = excluded.choice, at = excluded.at', poll.id, participant, message.choice, Date.now())
+      this.sendStudent(socket)
+      this.updateHosts()
+    } else if (message.type === 'unclear') {
+      // A slide index from the revealed question's segment, or null for "all clear".
+      const poll = this.currentPoll()
+      const segment = poll && poll.id === message.poll && poll.revealed ? this.segment(poll.id) : null
+      if (!segment || (message.slide !== null && !segment.some(slide => slide.index === message.slide))) return
+      this.sql.exec('INSERT INTO unclear (poll_id, participant, slide, at) VALUES (?, ?, ?, ?) ON CONFLICT(poll_id, participant) DO UPDATE SET slide = excluded.slide, at = excluded.at', poll.id, participant, message.slide, Date.now())
       this.sendStudent(socket)
       this.updateHosts()
     } else if (message.type === 'signal' && SIGNALS.has(message.kind)) {
@@ -236,6 +261,21 @@ export class LiveSession extends DurableObject {
   slide() {
     try { return JSON.parse(this.meta('slide') || '') } catch { return { index: 0, id: null, title: '' } }
   }
+  segment(pollId) {
+    const row = this.sql.exec('SELECT slides FROM segments WHERE poll_id = ?', pollId).toArray()[0]
+    return row ? JSON.parse(row.slides) : null
+  }
+  /** Votes per segment slide (most first) and "all clear" votes for a question. */
+  unclearSummary(pollId) {
+    const segment = this.segment(pollId)
+    if (!segment) return null
+    const counts = new Map(), all = { clear: 0, votes: 0 }
+    for (const row of this.sql.exec('SELECT slide, COUNT(*) AS n FROM unclear WHERE poll_id = ? GROUP BY slide', pollId)) {
+      all.votes += row.n
+      if (row.slide === null) all.clear = row.n; else counts.set(row.slide, row.n)
+    }
+    return { slides: segment.map(slide => ({ ...slide, count: counts.get(slide.index) || 0 })).sort((a, b) => b.count - a.count || a.index - b.index), ...all }
+  }
   currentPoll() { return this.sql.exec('SELECT * FROM polls WHERE id = ?', Number(this.meta('poll')) || 0).toArray()[0] ?? null }
   counts(pollId) {
     const counts = {}
@@ -247,15 +287,15 @@ export class LiveSession extends DurableObject {
   hostState() {
     const poll = this.currentPoll()
     const slide = this.slide()
-    const signals = { lost: 0, fast: 0 }
-    for (const row of this.sql.exec('SELECT kind, COUNT(DISTINCT participant) AS n FROM signals WHERE slide = ? GROUP BY kind', slide.index)) signals[row.kind] = row.n
+    const signals = { lost: 0 }
+    for (const row of this.sql.exec("SELECT COUNT(DISTINCT participant) AS n FROM signals WHERE slide = ? AND kind = 'lost'", slide.index)) signals.lost = row.n
     const counts = poll ? this.counts(poll.id) : {}
     return {
       type: 'state',
       participants: this.sockets('student').filter(socket => socket.deserializeAttachment()?.participant).length,
       signals,
       ended: !!this.meta('ended'),
-      poll: poll && { id: poll.id, slide: poll.slide, slideId: poll.slide_id, question: poll.question, options: JSON.parse(poll.options), answer: JSON.parse(poll.answer), open: !poll.closed_at, revealed: !!poll.revealed, counts, responses: Object.values(counts).reduce((sum, n) => sum + n, 0) },
+      poll: poll && { id: poll.id, slide: poll.slide, slideId: poll.slide_id, question: poll.question, options: JSON.parse(poll.options), answer: JSON.parse(poll.answer), open: !poll.closed_at, revealed: !!poll.revealed, counts, responses: Object.values(counts).reduce((sum, n) => sum + n, 0), unclear: this.unclearSummary(poll.id) },
     }
   }
   sendHost(socket) { try { socket.send(JSON.stringify(this.hostState())) } catch { /* Closing. */ } }
@@ -266,6 +306,8 @@ export class LiveSession extends DurableObject {
     if (!participant) return
     const poll = this.currentPoll()
     const mine = poll ? this.sql.exec('SELECT choice FROM votes WHERE poll_id = ? AND participant = ?', poll.id, participant).toArray()[0]?.choice ?? null : null
+    const segment = poll?.revealed ? this.segment(poll.id) : null
+    const unclear = segment ? this.sql.exec('SELECT slide FROM unclear WHERE poll_id = ? AND participant = ?', poll.id, participant).toArray()[0] : undefined
     const slide = this.slide()
     try {
       socket.send(JSON.stringify({
@@ -273,7 +315,9 @@ export class LiveSession extends DurableObject {
         title: this.meta('title'),
         slide: { index: slide.index, title: slide.title },
         ended: !!this.meta('ended'),
-        poll: poll && { id: poll.id, question: poll.question, options: JSON.parse(poll.options), open: !poll.closed_at, revealed: !!poll.revealed, answer: poll.revealed ? JSON.parse(poll.answer) : [], counts: poll.revealed ? this.counts(poll.id) : null, mine },
+        poll: poll && { id: poll.id, question: poll.question, options: JSON.parse(poll.options), open: !poll.closed_at, revealed: !!poll.revealed, answer: poll.revealed ? JSON.parse(poll.answer) : [], counts: poll.revealed ? this.counts(poll.id) : null, mine,
+          // Asked after the reveal; `chosen` is a slide index, 'clear', or null before answering.
+          unclear: segment && { slides: segment.map(({ index, title }) => ({ index, title })), chosen: unclear === undefined ? null : unclear.slide ?? 'clear' } },
       }))
     } catch { /* Closing. */ }
   }
@@ -290,10 +334,14 @@ export class LiveSession extends DurableObject {
       closedAt: iso(poll.closed_at),
       counts: this.counts(poll.id),
       votes: this.sql.exec('SELECT participant, choice, at FROM votes WHERE poll_id = ? ORDER BY at', poll.id).toArray().map(vote => ({ participant: vote.participant, choice: vote.choice, at: iso(vote.at) })),
+      ...(this.segment(poll.id) ? { unclear: {
+        slides: this.segment(poll.id),
+        votes: this.sql.exec('SELECT participant, slide, at FROM unclear WHERE poll_id = ? ORDER BY at', poll.id).toArray().map(vote => ({ participant: vote.participant, slide: vote.slide, at: iso(vote.at) })),
+      } } : {}),
     }))
     const signals = this.sql.exec('SELECT kind, slide, slide_id, participant, at FROM signals ORDER BY at').toArray().map(signal => ({ kind: signal.kind, slide: signal.slide, slideId: signal.slide_id, participant: signal.participant, at: iso(signal.at) }))
     return {
-      version: 1,
+      version: 2,
       code: this.meta('code'),
       title: this.meta('title'),
       startedAt: iso(Number(this.meta('created'))),

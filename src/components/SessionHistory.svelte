@@ -134,7 +134,7 @@
               {#each detail.polls as poll, index (index)}
                 <article class="history-poll" data-testid="history-poll">
                   <div class="history-poll-head"><small>{t('historySlide', { slide: poll.slide + 1 })}{poll.slideTitle ? ` · ${poll.slideTitle}` : ''}</small>
-                    <strong>{poll.correctShare === null ? t('historyVotes', { count: poll.votes }) : `${t('historyCorrectShare', { share: percent(poll.correctShare) })} · ${t('historyVotes', { count: poll.votes })}`}</strong></div>
+                    <strong>{[poll.correctShare === null ? '' : t('historyCorrectShare', { share: percent(poll.correctShare) }), poll.dontKnow ? t('historyDontKnowShare', { share: percent(poll.dontKnowShare) }) : '', t('historyVotes', { count: poll.votes })].filter(Boolean).join(' · ')}</strong></div>
                   <p>{poll.question}</p>
                   {#each poll.options as option (option.key)}
                     <div class="history-option" class:correct={option.correct}>
@@ -144,13 +144,21 @@
                       <span class="history-count">{option.count} · {percent(option.share)}</span>
                     </div>
                   {/each}
+                  {#if poll.dontKnow}
+                    <div class="history-option dont-know">
+                      <span class="history-key">?</span>
+                      <span class="history-text">{t('liveDontKnow')}</span>
+                      <span class="history-bar"><span style:width={percent(poll.dontKnowShare)}></span></span>
+                      <span class="history-count">{poll.dontKnow} · {percent(poll.dontKnowShare)}</span>
+                    </div>
+                  {/if}
                 </article>
               {/each}
               <h4>{t('historyFeedback')}</h4>
               {#if !detail.feedback.length}<p class="history-muted">{t('historyNoFeedback')}</p>{:else}
                 <table class="history-feedback" data-testid="history-feedback">
-                  <thead><tr><th>{t('historySlideColumn')}</th><th>{t('historyLost')}</th><th>{t('historyFast')}</th></tr></thead>
-                  <tbody>{#each detail.feedback as row (row.slide)}<tr><td>{row.slide + 1}{row.title ? ` · ${row.title}` : ''}</td><td>{row.lost || ''}</td><td>{row.fast || ''}</td></tr>{/each}</tbody>
+                  <thead><tr><th>{t('historySlideColumn')}</th><th title={t('historyUnclearHint')}>{t('historyUnclear')}</th><th>{t('historyLostTaps')}</th></tr></thead>
+                  <tbody>{#each detail.feedback as row (row.slide)}<tr><td>{row.slide + 1}{row.title ? ` · ${row.title}` : ''}</td><td>{row.unclear || ''}</td><td>{row.lost || ''}</td></tr>{/each}</tbody>
                 </table>
               {/if}
             {/if}
@@ -174,7 +182,7 @@
               <li><button onclick={() => show(record)} disabled={busy}>
                 <span class="history-when">{when(record.startedAt)}</span>
                 <span class="history-name">{record.title || record.deckFile || record.id}</span>
-                <span class="history-stats">{t('liveParticipants', { count: record.participants })} · {t('historyPollCount', { count: record.polls })} · {t('liveSignals', { lost: record.lost, fast: record.fast })}</span>
+                <span class="history-stats">{t('liveParticipants', { count: record.participants })} · {t('historyPollCount', { count: record.polls })} · {t('historyDidntFollow', { count: record.lost + record.fast })}</span>
               </button></li>
             {/each}
           </ul>
@@ -226,6 +234,8 @@
   .history-bar { height: 8px; border-radius: 4px; background: var(--color-paper-2); overflow: hidden; }
   .history-bar span { display: block; height: 100%; background: var(--color-muted); opacity: .45; }
   .history-option.correct .history-bar span { background: var(--color-accent); opacity: 1; }
+  .history-option.dont-know { color: var(--color-muted); }
+  .history-feedback th:nth-child(2), .history-feedback td:nth-child(2) { width: 120px; }
   .history-count { text-align: right; color: var(--color-muted); font-variant-numeric: tabular-nums; }
   .history-feedback { width: 100%; border-collapse: collapse; font-size: 13px; }
   .history-feedback th { text-align: left; color: var(--color-muted); font-weight: 600; font-size: 12px; }

@@ -176,6 +176,13 @@ test('records upload idempotently into courses and stay private to their owner',
     assert.deepEqual(list.body.records.map(item => item.id), [id])
     assert.equal(list.body.records[0].record, undefined, 'lists carry summaries only')
     assert.deepEqual([list.body.records[0].lost, list.body.records[0].fast], [1, 0])
+
+    // Version 2 adds "I don't know" and the least-clear slide asked after each question.
+    const v2 = { ...record('DEF567', '2026-12-02T09:00:00.000Z'), version: 2, polls: [{ ...record().polls[0], counts: { A: 1, '?': 1 }, unclear: { slides: [{ index: 0, id: 's-intro', title: 'Trees' }], votes: [{ participant: 'p1', slide: 0, at: '' }, { participant: 'p2', slide: null, at: '' }] } }] }
+    const second = await env.call('PUT', '/v1/records/DEF567-20261202-090000Z', { token, body: { course: course.body.id, record: v2 } })
+    assert.deepEqual([second.status, second.body.lost, second.body.fast], [200, 2, 0])
+    assert.equal((await env.call('PUT', '/v1/records/DEF567-20261202-090000Z', { token, body: { record: { ...v2, version: 3 } } })).body.error, 'invalid_record')
+    assert.equal((await env.call('DELETE', '/v1/records/DEF567-20261202-090000Z', { token })).status, 204)
     assert.equal((await env.call('GET', '/v1/courses', { token })).body.courses[0].records, 1)
     const full = await env.call('GET', `/v1/records/${id}`, { token })
     assert.deepEqual(full.body.record, record())

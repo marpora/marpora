@@ -13,7 +13,7 @@
     <div><span>{t('liveJoinAt')}</span><strong class="live-join-url">{address}</strong><span>{t('liveCode')}</span><strong class="live-join-code" data-testid="live-join-code">{overlay.code}</strong></div>
   </aside>
 {:else if overlay.kind === 'results'}
-  {@const max = Math.max(1, ...overlay.options.map(option => option.count))}
+  {@const max = Math.max(1, overlay.dontKnow, ...overlay.options.map(option => option.count))}
   <section class="live-results" aria-live="polite" data-testid="live-results">
     <h2>{overlay.question}</h2>
     {#each overlay.options as option}
@@ -23,6 +23,11 @@
         <span class="live-result-count">{option.count}{#if overlay.answer.includes(option.key)}{` · ${t('liveCorrect')}`}{/if}</span>
       </div>
     {/each}
+    <div class="live-result dont-know">
+      <b>?</b><span class="live-result-text">{t('liveDontKnow')}</span>
+      <span class="live-result-bar"><i style:width={`${overlay.dontKnow / max * 100}%`}></i></span>
+      <span class="live-result-count">{overlay.dontKnow}</span>
+    </div>
     <p>{t('liveResponses', { count: overlay.total })}</p>
   </section>
 {/if}
@@ -43,5 +48,8 @@
   .live-result-count { font-variant-numeric: tabular-nums; }
   .live-result.correct b { background: #1f7a4d; color: #fff; }
   .live-result.correct .live-result-bar i { background: #1f7a4d; }
+  .live-result.dont-know { color: #555; }
+  .live-result.dont-know b { background: transparent; border: .3vmin dashed #9aa3b2; }
+  .live-result.dont-know .live-result-bar i { background: #9aa3b2; }
   .live-results p { margin: 1vmin 0 0; color: #555; font-size: 2.4vmin; }
 </style>

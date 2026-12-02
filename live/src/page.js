@@ -28,13 +28,17 @@ export function joinPage(code) {
       <h2 id="question"></h2>
       <div id="options" role="group"></div>
       <p id="pollStatus" class="muted" role="status"></p>
+      <div id="unclear" hidden>
+        <h3 data-t="unclearAsk">Before this question, which part was least clear?</h3>
+        <div id="unclearSlides" role="group"></div>
+        <p id="unclearThanks" class="muted" role="status"></p>
+      </div>
     </div>
     <p id="waiting" class="muted" data-t="waiting">Waiting for the next question.</p>
   </section>
   <p id="ended" hidden data-t="ended">This session has ended. Thank you!</p>
   <footer id="signals" hidden>
-    <button type="button" data-signal="lost" data-t="lost">I'm lost</button>
-    <button type="button" data-signal="fast" data-t="fast">Too fast</button>
+    <button type="button" data-signal="lost" data-t="lost">Lost here</button>
   </footer>
   <p class="privacy muted" data-t="privacy">Anonymous: no name or account. Your answers are shared only with the presenter.</p>
 </main>
@@ -45,11 +49,13 @@ export function joinPage(code) {
 export const joinScript = `(() => {
   const zh = /^zh/i.test(navigator.language || '')
   const text = zh ? {
-    enterCode: '输入屏幕上的加入码', join: '加入', waiting: '等待下一道题。', ended: '本节互动已结束，谢谢参与！', lost: '没听懂', fast: '太快了',
+    enterCode: '输入屏幕上的加入码', join: '加入', waiting: '等待下一道题。', ended: '本节互动已结束，谢谢参与！', lost: '这里没听懂',
+    dontKnow: '我不会', unclearAsk: '这道题之前，哪部分最没听懂？', allClear: '都听懂了', unclearThanks: '谢谢！只有讲者能看到，可以随时改。', unclearSlide: '第 {n} 页',
     privacy: '匿名参与：不需要姓名或账号，回答只有讲者能看到。', connecting: '正在连接…', offline: '连接中断，正在重连…', notFound: '找不到这个加入码，请检查后重试。',
     open: '请选择一个答案，答题结束前可以修改。', closed: '答题已结束。', chosen: '已提交：{c}', correct: '正确答案：{c}', sent: '已发送 ✓', full: '本节人数已满。', slide: '第 {n} 页 · {t}',
   } : {
-    enterCode: 'Enter the code on the screen', join: 'Join', waiting: 'Waiting for the next question.', ended: 'This session has ended. Thank you!', lost: "I'm lost", fast: 'Too fast',
+    enterCode: 'Enter the code on the screen', join: 'Join', waiting: 'Waiting for the next question.', ended: 'This session has ended. Thank you!', lost: 'Lost here',
+    dontKnow: "I don't know", unclearAsk: 'Before this question, which part was least clear?', allClear: 'All clear', unclearThanks: 'Thanks. Only the presenter sees this; you can change it.', unclearSlide: 'Slide {n}',
     privacy: 'Anonymous: no name or account. Your answers are shared only with the presenter.', connecting: 'Connecting…', offline: 'Connection lost. Reconnecting…', notFound: 'That code was not found. Check it and try again.',
     open: 'Choose one answer. You can change it until the question closes.', closed: 'The question is closed.', chosen: 'Your answer: {c}', correct: 'Correct answer: {c}', sent: 'Sent ✓', full: 'This session is full.', slide: 'Slide {n} · {t}',
   }
@@ -91,10 +97,12 @@ export const joinScript = `(() => {
     if (!poll) return
     $('question').textContent = poll.question
     const total = poll.counts ? Object.values(poll.counts).reduce((a, b) => a + b, 0) : 0
-    $('options').replaceChildren(...poll.options.map(option => {
+    // Every question can be answered with "I don't know" instead of a guess.
+    const choices = poll.options.concat([{ key: '?', text: t('dontKnow') }])
+    $('options').replaceChildren(...choices.map(option => {
       const button = document.createElement('button')
       button.type = 'button'
-      button.className = 'option'
+      button.className = option.key === '?' ? 'option dont-know' : 'option'
       button.disabled = !poll.open
       button.setAttribute('aria-pressed', String(poll.mine === option.key))
       if (poll.revealed && poll.answer.includes(option.key)) button.classList.add('correct')
@@ -112,9 +120,33 @@ export const joinScript = `(() => {
     }))
     const lines = []
     lines.push(poll.open ? t('open') : t('closed'))
-    if (poll.mine) lines.push(t('chosen', { c: poll.mine }))
+    if (poll.mine) lines.push(t('chosen', { c: poll.mine === '?' ? t('dontKnow') : poll.mine }))
     if (poll.revealed && poll.answer.length) lines.push(t('correct', { c: poll.answer.join(', ') }))
     $('pollStatus').textContent = lines.join('\\n')
+    renderUnclear(poll)
+  }
+
+  // After the reveal: which slide since the previous question was least clear.
+  function renderUnclear(poll) {
+    const ask = poll.unclear
+    $('unclear').hidden = !ask
+    if (!ask) return
+    const pick = (value, label, detail) => {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'unclear-choice' + (value === null ? ' all-clear' : '')
+      button.setAttribute('aria-pressed', String(ask.chosen === (value === null ? 'clear' : value)))
+      const name = document.createElement('span'); name.textContent = label
+      button.append(name)
+      if (detail) { const small = document.createElement('small'); small.textContent = detail; button.append(small) }
+      button.addEventListener('click', () => { send({ type: 'unclear', poll: poll.id, slide: value }) })
+      return button
+    }
+    $('unclearSlides').replaceChildren(
+      ...ask.slides.map(slide => pick(slide.index, slide.title || t('unclearSlide', { n: slide.index + 1 }), slide.title ? t('unclearSlide', { n: slide.index + 1 }) : '')),
+      pick(null, t('allClear'), ''),
+    )
+    $('unclearThanks').textContent = ask.chosen === null ? '' : t('unclearThanks')
   }
 
   function finish() {
@@ -182,8 +214,16 @@ form button{background:var(--accent);border-color:var(--accent);color:#fff;font-
 .option[aria-pressed=true] b{background:var(--accent);color:#fff}
 .option.correct{border-color:var(--ok);box-shadow:inset 0 0 0 2px var(--ok)}.option.correct b{background:var(--ok);color:#fff}
 .option:disabled{cursor:default;opacity:1}
+.option.dont-know{border-style:dashed}.option.dont-know b{background:transparent;color:var(--muted)}
+#unclear{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+#unclear h3{font-size:17px;line-height:1.4;margin:0 0 12px}
+#unclearSlides{display:flex;flex-direction:column;gap:8px}
+.unclear-choice{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;min-height:44px}
+.unclear-choice small{color:var(--muted);flex:none}
+.unclear-choice.all-clear{border-style:dashed}
+.unclear-choice[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent)}
 #ended{font-size:18px;text-align:center;padding:32px 0}
-footer{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:auto}
+footer{display:grid;gap:12px;margin-top:auto}
 footer button{font-weight:600;min-height:56px}footer button:disabled{color:var(--muted)}
 .privacy{text-align:center;font-size:12px}
 [hidden]{display:none!important}

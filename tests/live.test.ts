@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { renderPreview } from '../src/lib/render'
-import { quizzesFromHtml, resultsOverlay, sessionFile, slideIdUpgrade, type LivePoll, type LiveRecord } from '../src/lib/live'
+import { quizzesFromHtml, resultsOverlay, segmentBefore, sessionFile, slideIdUpgrade, type LivePoll, type LiveRecord, type Quiz } from '../src/lib/live'
 import { qrPath } from '../src/lib/qr'
 
 const deck = `---
@@ -83,8 +83,8 @@ describe('session records', () => {
   })
 
   test('project results without the answer until it is revealed', () => {
-    const poll: LivePoll = { id: 1, slide: 1, slideId: 's-quiz', question: 'Q', options: [{ key: 'A', text: 'x' }, { key: 'B', text: 'y' }], answer: ['B'], open: false, revealed: false, counts: { B: 3 }, responses: 3 }
-    expect(resultsOverlay(poll)).toEqual({ kind: 'results', question: 'Q', options: [{ key: 'A', text: 'x', count: 0 }, { key: 'B', text: 'y', count: 3 }], answer: [], total: 3 })
+    const poll: LivePoll = { id: 1, slide: 1, slideId: 's-quiz', question: 'Q', options: [{ key: 'A', text: 'x' }, { key: 'B', text: 'y' }], answer: ['B'], open: false, revealed: false, counts: { B: 3, '?': 2 }, responses: 5 }
+    expect(resultsOverlay(poll)).toEqual({ kind: 'results', question: 'Q', options: [{ key: 'A', text: 'x', count: 0 }, { key: 'B', text: 'y', count: 3 }], answer: [], total: 5, dontKnow: 2 })
     expect(resultsOverlay({ ...poll, revealed: true })).toMatchObject({ answer: ['B'] })
   })
 
@@ -92,5 +92,16 @@ describe('session records', () => {
     const { size, path } = qrPath('https://live.marpora.com/j/ABC234')
     expect(size).toBeGreaterThanOrEqual(21)
     expect(path).toMatch(/^M\d+ \d+h1v1h-1z/)
+  })
+
+  test('asks about the slides taught since the previous question', () => {
+    const quiz: Quiz = { question: 'Q', options: [], answer: [] }
+    const quizzes = [null, null, quiz, null, null, null, quiz, quiz]
+    const titles = ['Intro', 'Trees', 'Quiz 1', 'Walks', 'Recursion', 'Base case', 'Quiz 2', 'Quiz 3']
+    const ids = ['s-0', 's-1', 's-2', 's-3', null, 's-5', 's-6', 's-7']
+    expect(segmentBefore(2, quizzes, titles, ids).map(slide => slide.title)).toEqual(['Intro', 'Trees'])
+    expect(segmentBefore(6, quizzes, titles, ids)).toEqual([{ index: 3, id: 's-3', title: 'Walks' }, { index: 4, id: null, title: 'Recursion' }, { index: 5, id: 's-5', title: 'Base case' }])
+    expect(segmentBefore(7, quizzes, titles, ids), 'two questions in a row teach nothing new').toEqual([])
+    expect(segmentBefore(6, quizzes, titles, ids, 2).map(slide => slide.index)).toEqual([4, 5])
   })
 })

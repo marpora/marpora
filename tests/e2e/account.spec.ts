@@ -190,7 +190,7 @@ test('session history lists a course’s records and shows one session', async (
   await expect(history.getByRole('button', { name: /Old course/ })).toHaveAttribute('aria-current', 'true')
   const list = history.getByTestId('history-list')
   await expect(list).toContainText('week1')
-  await expect(list).toContainText('4 joined · Polls: 1 · Lost 1 · Too fast 1')
+  await expect(list).toContainText("4 joined · Polls: 1 · Didn't follow: 2")
   await history.screenshot({ path: 'test-results/history-list.png' })
 
   await list.getByRole('button').first().click()
