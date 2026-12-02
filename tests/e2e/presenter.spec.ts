@@ -48,8 +48,8 @@ test('dual-window UIC presentation synchronizes slides, fragments, thumbnails an
   await page.getByRole('button', { name: 'Next slide', exact: true }).click()
   await synchronized(page, audience, 5, 1)
   await expect(projection.locator('svg.current .unrevealed')).toHaveCount(1)
+  // A click on the projected slide advances like a presentation clicker.
   await audience.locator('.audience-shell').click()
-  await audience.keyboard.press('ArrowRight')
   await synchronized(page, audience, 5, 2)
   await audience.keyboard.press('ArrowDown')
   await synchronized(page, audience, 6, 0)
