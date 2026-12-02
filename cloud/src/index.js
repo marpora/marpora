@@ -77,9 +77,11 @@ export function recordStamp(time) {
   return date.toISOString().replace(/\.\d{3}Z$/, 'Z').replace(/[-:]/g, '').replace('T', '-')
 }
 
-function corsHeaders(request) {
+function corsHeaders(request, env) {
   const origin = request.headers.get('origin')
-  if (!origin || !ORIGINS.has(origin)) return { vary: 'origin' }
+  // DEV_ORIGINS is set only by the local dev server (scripts/dev.mjs), for test editors.
+  const allowed = origin && (ORIGINS.has(origin) || (env.DEV_ORIGINS || '').split(',').includes(origin))
+  if (!allowed) return { vary: 'origin' }
   return {
     'access-control-allow-origin': origin,
     'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
@@ -105,7 +107,7 @@ async function readJson(request, limit) {
 
 export default {
   async fetch(request, env, ctx) {
-    const cors = corsHeaders(request)
+    const cors = corsHeaders(request, env)
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors })
     let response
     try { response = await route(request, env, ctx) }
@@ -337,12 +339,14 @@ export function recordSummary(id, record) {
     participants,
     polls: polls.length,
     signals: signals.length,
+    lost: signals.filter(signal => signal?.kind === 'lost').length,
+    fast: signals.filter(signal => signal?.kind === 'fast').length,
   }
 }
 
 const recordJson = row => ({
   id: row.id, course: row.course_id, title: row.title, deckFile: row.deck_file, deckSha256: row.deck_sha256,
-  startedAt: row.started_at, endedAt: row.ended_at, participants: row.participants, polls: row.polls, signals: row.signals, uploadedAt: row.uploaded_at,
+  startedAt: row.started_at, endedAt: row.ended_at, participants: row.participants, polls: row.polls, signals: row.signals, lost: row.lost ?? 0, fast: row.fast ?? 0, uploadedAt: row.uploaded_at,
 })
 
 async function putRecord(request, env, user, id) {
@@ -357,12 +361,12 @@ async function putRecord(request, env, user, id) {
     course = body.course
   }
   const uploadedAt = iso(now())
-  await db.prepare(`INSERT INTO records (user_id, id, course_id, deck_file, deck_sha256, title, started_at, ended_at, participants, polls, signals, body, uploaded_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  await db.prepare(`INSERT INTO records (user_id, id, course_id, deck_file, deck_sha256, title, started_at, ended_at, participants, polls, signals, lost, fast, body, uploaded_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(user_id, id) DO UPDATE SET course_id = excluded.course_id, deck_file = excluded.deck_file, deck_sha256 = excluded.deck_sha256, title = excluded.title,
-      started_at = excluded.started_at, ended_at = excluded.ended_at, participants = excluded.participants, polls = excluded.polls, signals = excluded.signals,
+      started_at = excluded.started_at, ended_at = excluded.ended_at, participants = excluded.participants, polls = excluded.polls, signals = excluded.signals, lost = excluded.lost, fast = excluded.fast,
       body = excluded.body, uploaded_at = excluded.uploaded_at`)
-    .bind(user.id, id, course, summary.deck_file, summary.deck_sha256, summary.title, summary.started_at, summary.ended_at, summary.participants, summary.polls, summary.signals, text, uploadedAt).run()
+    .bind(user.id, id, course, summary.deck_file, summary.deck_sha256, summary.title, summary.started_at, summary.ended_at, summary.participants, summary.polls, summary.signals, summary.lost, summary.fast, text, uploadedAt).run()
   return json(recordJson({ id, course_id: course, uploaded_at: uploadedAt, ...summary }))
 }
 
@@ -375,7 +379,7 @@ async function listRecords(url, env, user) {
   else if (course) { if (!COURSE_ID.test(course)) throw new HttpError(400, 'unknown_course'); where.push('course_id = ?'); values.push(course) }
   if (before) { if (Number.isNaN(Date.parse(before))) throw new HttpError(400, 'invalid_before'); where.push('started_at < ?'); values.push(new Date(before).toISOString()) }
   // Summary columns only: listing never reads record bodies.
-  const { results } = await env.DB.prepare(`SELECT id, course_id, deck_file, deck_sha256, title, started_at, ended_at, participants, polls, signals, uploaded_at
+  const { results } = await env.DB.prepare(`SELECT id, course_id, deck_file, deck_sha256, title, started_at, ended_at, participants, polls, signals, lost, fast, uploaded_at
     FROM records WHERE ${where.join(' AND ')} ORDER BY started_at DESC LIMIT ?`).bind(...values, limit + 1).all()
   const page = results.slice(0, limit)
   return json({ records: page.map(recordJson), next: results.length > limit ? page.at(-1).started_at : null })

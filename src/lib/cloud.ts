@@ -45,6 +45,18 @@ export const createCourse = (token: string, name: string) => call<CloudCourse>('
 export const putRecord = (token: string, id: string, course: string | null, record: unknown) =>
   call<{ id: string }>('PUT', `/records/${encodeURIComponent(id)}`, { token, body: { course, record } })
 
+export interface CloudRecordSummary {
+  id: string; course: string | null; title: string | null; deckFile: string | null
+  startedAt: string; endedAt: string; participants: number; polls: number; signals: number; lost: number; fast: number; uploadedAt: string
+}
+/** One page of records, newest first; `next` is the `before` value for the following page. */
+export const listRecords = (token: string, course: string | 'none', before?: string | null) => {
+  const query = new URLSearchParams({ course, limit: '50', ...(before ? { before } : {}) })
+  return call<{ records: CloudRecordSummary[]; next: string | null }>('GET', `/records?${query}`, { token })
+}
+export const getRecord = (token: string, id: string) => call<CloudRecordSummary & { record: unknown }>('GET', `/records/${encodeURIComponent(id)}`, { token })
+export const deleteRecord = (token: string, id: string) => call<void>('DELETE', `/records/${encodeURIComponent(id)}`, { token })
+
 async function native<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const { invoke } = await import('@tauri-apps/api/core')
   return invoke<T>(command, args)

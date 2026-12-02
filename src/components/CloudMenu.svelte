@@ -2,7 +2,7 @@
   import { translator, type Language } from '../lib/i18n'
   // Toolbar entry for Marpora Cloud (desktop). Signed out it opens sign-in;
   // signed in it shows the open deck's course, uploads and the account.
-  let { language, user, folder, pending, readCourse, onsignin, onaccount, onupload, oncourse, onretry }: {
+  let { language, user, folder, pending, readCourse, onsignin, onaccount, onhistory, onupload, oncourse, onretry }: {
     language: Language
     user: { email: string } | null
     /** Display name of the open deck's folder, or null when no saved deck is open. */
@@ -12,6 +12,7 @@
     readCourse: () => Promise<{ name: string } | null>
     onsignin: () => void
     onaccount: () => void
+    onhistory: () => void
     onupload: () => void
     oncourse: () => void
     onretry: () => void
@@ -60,6 +61,7 @@
       {#if pending > 0}
         <div class="cloud-section cloud-pending"><span>{t('cloudPending', { count: pending })}</span><button class="quiet-button" onclick={() => act(onretry)}>{t('cloudRetry')}</button></div>
       {/if}
+      <button class="cloud-action" onclick={() => act(onhistory)} data-testid="history-button">{t('cloudHistory')}</button>
       <button class="cloud-action" onclick={() => act(onaccount)} data-testid="account-button">{t('cloudAccount')}</button>
     </div>
   {/if}

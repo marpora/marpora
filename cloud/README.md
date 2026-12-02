@@ -24,6 +24,8 @@ All paths start with `/v1`. Everything except `auth/code` and `auth/verify` need
 | GET | `/records/:id` | | summary plus `record` (the version 1 record from [live/README.md](../live/README.md)) |
 | DELETE | `/records/:id` | | `204` |
 
+A record summary is `{id, course, title, deckFile, deckSha256, startedAt, endedAt, participants, polls, signals, lost, fast, uploadedAt}`: `polls` and `signals` are counts, and `lost` / `fast` split the signals by kind.
+
 ## Sign-in rules
 
 - Codes: six digits, valid 10 minutes, five attempts, stored only as an HMAC keyed by `CODE_SECRET`. A new request replaces the previous code.
@@ -40,6 +42,8 @@ npm ci --prefix cloud
 npm --prefix cloud test        # Worker + D1 under Miniflare; Resend is stubbed
 npm --prefix cloud run dev     # http://127.0.0.1:8788, codes printed to the console, invite DEV-INVITE
 ```
+
+For automated tests the dev server also reads `PORT`, `MARPORA_DEV_MEMORY=1` (nothing kept on disk), `MARPORA_DEV_TOKEN` (signs in `dev@example.test` with that token) and `MARPORA_DEV_ORIGINS` (extra CORS origins). `npm run test:live` uses them to upload a real live session record and read it back in session history.
 
 ## Operate
 

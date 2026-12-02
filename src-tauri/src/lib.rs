@@ -658,6 +658,7 @@ pub fn run() {
             sessions::read_course_link,
             sessions::write_course_link,
             sessions::list_session_records,
+            sessions::export_session_record,
             account::account_token_get,
             account::account_token_set,
             account::account_token_delete,

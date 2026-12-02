@@ -1,17 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
 import { loginCodeMessage } from '../src/email.js'
-import { statements } from '../scripts/sql.mjs'
+import { migrations } from '../scripts/sql.mjs'
 
 const root = fileURLToPath(new URL('../src/', import.meta.url))
 const origin = 'http://api.test'
-const schema = readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8')
 
 
-async function start() {
+async function start({ upTo = Infinity } = {}) {
   const mail = []
   const mf = new Miniflare(convertV4MiniflareOptions({
     modulesRoot: root,
@@ -30,7 +28,8 @@ async function start() {
     },
   }))
   const db = await mf.getD1Database('DB')
-  for (const statement of statements(schema)) await db.prepare(statement).run()
+  for (const statement of migrations(upTo)) await db.prepare(statement).run()
+  const migrate = async () => { for (const statement of migrations().slice(migrations(upTo).length)) await db.prepare(statement).run() }
   const call = async (method, path, { body, token, headers = {} } = {}) => {
     const response = await mf.dispatchFetch(`${origin}${path}`, {
       method,
@@ -40,7 +39,7 @@ async function start() {
     const text = await response.text()
     return { status: response.status, headers: response.headers, body: text ? JSON.parse(text) : null }
   }
-  return { mf, db, mail, call }
+  return { mf, db, mail, call, migrate }
 }
 
 async function invite(db, code, uses = 1) {
@@ -142,6 +141,18 @@ test('codes allow five attempts and requests are limited per address', async () 
   } finally { await env.mf.dispose() }
 })
 
+test('the signal-kind migration counts feedback in records stored before it', async () => {
+  const env = await start({ upTo: 1 })
+  try {
+    await env.db.prepare("INSERT INTO users (id, email, created_at) VALUES ('u-1', 'old@example.edu', '2026-12-01T00:00:00.000Z')").run()
+    const body = JSON.stringify({ ...record(), signals: [{ kind: 'lost' }, { kind: 'lost' }, { kind: 'fast' }] })
+    await env.db.prepare(`INSERT INTO records (user_id, id, started_at, ended_at, participants, polls, signals, body, uploaded_at)
+      VALUES ('u-1', 'ABC234-20261201-143005Z', '2026-12-01T14:30:05.123Z', '2026-12-01T15:20:00.000Z', 2, 1, 3, ?, '2026-12-01T16:00:00.000Z')`).bind(body).run()
+    await env.migrate()
+    assert.deepEqual(await env.db.prepare('SELECT lost, fast FROM records').first(), { lost: 2, fast: 1 })
+  } finally { await env.mf.dispose() }
+})
+
 test('records upload idempotently into courses and stay private to their owner', async () => {
   const env = await start()
   try {
@@ -164,6 +175,7 @@ test('records upload idempotently into courses and stay private to their owner',
     const list = await env.call('GET', `/v1/records?course=${course.body.id}`, { token })
     assert.deepEqual(list.body.records.map(item => item.id), [id])
     assert.equal(list.body.records[0].record, undefined, 'lists carry summaries only')
+    assert.deepEqual([list.body.records[0].lost, list.body.records[0].fast], [1, 0])
     assert.equal((await env.call('GET', '/v1/courses', { token })).body.courses[0].records, 1)
     const full = await env.call('GET', `/v1/records/${id}`, { token })
     assert.deepEqual(full.body.record, record())

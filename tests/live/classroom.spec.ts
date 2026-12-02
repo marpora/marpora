@@ -1,7 +1,10 @@
 import { expect, test, devices } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { cloudToken } from '../../playwright.live.config'
 
 const service = process.env.MARPORA_LIVE_TARGET || 'http://127.0.0.1:8787'
+// Shared with the next test, which uploads it to Marpora Cloud.
+let recordText = ''
 
 const deck = `---
 marp: true
@@ -86,7 +89,8 @@ test('a presenter runs a live question; an anonymous student answers; the record
   await page.getByRole('button', { name: 'End live session' }).click()
   const file = await download
   expect(file.suggestedFilename()).toMatch(/^trees-\d{8}-\d{6}Z\.json$/)
-  const record = JSON.parse(readFileSync((await file.path())!, 'utf8'))
+  recordText = readFileSync((await file.path())!, 'utf8')
+  const record = JSON.parse(recordText)
   expect(record.participants).toBe(1)
   expect(record.polls).toHaveLength(1)
   expect(record.polls[0]).toMatchObject({ slide: 1, slideId: 's-quiz', answer: ['C'], counts: { C: 1 } })
@@ -96,4 +100,55 @@ test('a presenter runs a live question; an anonymous student answers; the record
   await expect(page.getByTestId('live-panel')).toHaveCount(0)
   expect(failures).toEqual([])
   await phone.close()
+})
+
+test('the record uploads to Marpora Cloud and reads back in session history', async ({ page }) => {
+  test.skip(!recordText, 'needs the record from the live session above')
+  const failures: string[] = []
+  page.on('pageerror', error => failures.push(error.message))
+  // The desktop shell, stood in for: the keychain holds the test token and the
+  // deck folder holds the record just saved. Everything else is real.
+  await page.addInitScript(([token, deckText, record]) => {
+    const w = window as any
+    w.isTauri = true
+    let eventId = 0
+    localStorage.setItem('marpora.cloud.email', 'dev@example.test')
+    w.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+      transformCallback: () => ++eventId,
+      invoke: async (cmd: string, args: any) => {
+        if (cmd === 'account_token_get') return token
+        if (cmd === 'open_document' || cmd === 'read_document') return { path: '/teaching/trees/trees.md', text: deckText, lineEnding: 'lf', bom: false, kind: 'markdown' }
+        if (cmd === 'document_stamp') return deckText
+        if (cmd === 'read_course_link') { const link = sessionStorage.getItem('test.link'); return link ? JSON.parse(link) : null }
+        if (cmd === 'write_course_link') { sessionStorage.setItem('test.link', JSON.stringify({ course: args.course, name: args.name })); return null }
+        if (cmd === 'list_session_records') return [{ name: 'trees-session.json', content: record }]
+        if (cmd === 'plugin:event|listen') return ++eventId
+        return null
+      },
+    }
+    w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} }
+  }, [cloudToken, deck, recordText])
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
+  await page.getByTestId('cloud-button').click()
+  await page.getByTestId('upload-folder').click()
+  const courseDialog = page.getByTestId('course-dialog')
+  await expect(courseDialog.getByLabel('Course name')).toHaveValue('trees')
+  await courseDialog.getByRole('button', { name: 'Upload' }).click()
+  await expect(page.getByTestId('cloud-notice')).toHaveText(/Session records uploaded to Marpora Cloud\./)
+
+  await page.getByTestId('cloud-button').click()
+  await page.getByTestId('history-button').click()
+  const history = page.getByTestId('session-history')
+  await expect(history.getByRole('navigation').getByRole('button', { name: /trees/ })).toHaveAttribute('aria-current', 'true')
+  await expect(history.getByTestId('history-list')).toContainText('1 joined · Polls: 1 · Lost 1 · Too fast 0')
+  await history.getByTestId('history-list').getByRole('button').first().click()
+  const poll = history.getByTestId('history-poll')
+  await expect(poll.locator('small').first()).toHaveText('Slide 2')
+  await expect(poll).toContainText('Which traversal visits leaves before their parents?')
+  await expect(poll).toContainText('100% correct · Votes: 1')
+  await expect(history.getByTestId('history-feedback')).toContainText('2 · Which traversal visits leaves before their parents?')
+  await history.screenshot({ path: 'test-results/live-history.png' })
+  expect(failures).toEqual([])
 })

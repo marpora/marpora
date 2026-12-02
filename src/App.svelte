@@ -19,6 +19,7 @@
   import { cloudAvailable, fetchAccount, forgetToken, rememberedEmail, rememberEmail, storedToken, CloudError } from './lib/cloud'
   import LivePanel from './components/LivePanel.svelte'
   import CloudMenu from './components/CloudMenu.svelte'
+  import SessionHistory from './components/SessionHistory.svelte'
   import { LiveHost, liveServiceConfigured, quizzesFromHtml, resultsOverlay, sessionFile, sha256, slideIdUpgrade, type LiveRecord, type LiveState, type Quiz } from './lib/live'
   import { hasInk, type InkPages } from './lib/ink'
   import { PresentationHost } from './lib/presentation-host'
@@ -50,6 +51,7 @@
   let preferencesOpen = $state(false)
   // Optional Marpora Cloud account (desktop). The token itself stays in the OS keychain.
   let cloudUser = $state<{ email: string; token: string } | null>(null), accountOpen = $state(false)
+  let history = $state<{ course: string | null } | null>(null)
   async function restoreAccount() {
     // Touch the keychain only if this installation has signed in before.
     const email = rememberedEmail()
@@ -111,6 +113,13 @@
     await promptCourse(documentPath, await courseLinkFor(documentPath).catch(() => null))
   }
   function retryUploads() { laterFolders.clear(); void syncRecords() }
+  async function openHistory() {
+    const course = path && active.kind === 'markdown' ? await courseLinkFor(path).catch(() => null) : null
+    history = { course }
+  }
+  async function exportRecord(suggestedName: string, content: string) {
+    return (await native<string | null>('export_session_record', { suggestedName, content })) !== null
+  }
   async function chooseCourse(course: { id: string; name: string }, includeEarlier: boolean) {
     const prompt = coursePrompt
     coursePrompt = null
@@ -571,7 +580,7 @@
   }
   function keyboard(event: KeyboardEvent, fromPreview = false) {
     if (event.isComposing || ((event.target as Element)?.nodeType === 1 && (event.target as Element).closest('video,audio'))) return
-    if (aiOpen || webHelp || creatingFile || updatesOpen || updateInstalling || inkSave || accountOpen || coursePrompt) return
+    if (aiOpen || webHelp || creatingFile || updatesOpen || updateInstalling || inkSave || accountOpen || coursePrompt || history) return
     if (templatesOpen) { if (event.key === 'Escape') { event.preventDefault(); closeTemplates() }; return }
     if (presenterSession) { const action = keyAction(event); if (action) { event.preventDefault(); presenterHost?.action(action) }; return }
     if (presenterSetup) { if (event.key === 'Escape') { event.preventDefault(); cancelPresentation() }; return }
@@ -685,7 +694,7 @@
     <div class="toolbar-end">
       {#if online}<button class="quiet-button web-about" onclick={() => webHelp = true}>{t('onlineAbout')}</button>{:else}<button class="quiet-button ai-button" onclick={() => aiOpen = true}>{t('workWithAI')}</button>{/if}
       <button type="button" class="quiet-button" bind:this={templatesButton} onclick={showTemplates} disabled={fileBusy || exporting}>{t('templates')}</button>
-      {#if cloudAvailable}<CloudMenu language={preferences.language} user={cloudUser} folder={path && active.kind === 'markdown' ? folderName(path) : null} pending={pendingCount} readCourse={() => native<{ course: string; name: string } | null>('read_course_link', { documentPath: path })} onsignin={() => { preferencesOpen = false; accountOpen = true }} onaccount={() => accountOpen = true} onupload={() => { void uploadFolderRecords() }} oncourse={() => { void changeFolderCourse() }} onretry={retryUploads}/>{/if}
+      {#if cloudAvailable}<CloudMenu language={preferences.language} user={cloudUser} folder={path && active.kind === 'markdown' ? folderName(path) : null} pending={pendingCount} readCourse={() => native<{ course: string; name: string } | null>('read_course_link', { documentPath: path })} onsignin={() => { preferencesOpen = false; accountOpen = true }} onaccount={() => accountOpen = true} onhistory={() => { void openHistory() }} onupload={() => { void uploadFolderRecords() }} oncourse={() => { void changeFolderCourse() }} onretry={retryUploads}/>{/if}
       <div class="preferences-anchor">
         <button class="icon-button" aria-label={t('preferences')} title={t('preferences')} aria-expanded={preferencesOpen} onclick={() => preferencesOpen = !preferencesOpen}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5h12M4 10h12M4 15h12"/><circle cx="7" cy="5" r="2"/><circle cx="13" cy="10" r="2"/><circle cx="8" cy="15" r="2"/></svg></button>
         {#if preferencesOpen}<PreferencesPanel value={preferences} onchange={(value) => preferences = value} onclose={() => preferencesOpen = false} onupdates={() => { preferencesOpen = false; void updates?.open() }}/>{/if}
@@ -790,6 +799,7 @@
 
 {#if presenterSetup}<PresentationSetup language={preferences.language} starting={presenterStarting} onstart={startPresentation} onclose={cancelPresentation}/>{/if}
 {#if accountOpen}<AccountDialog language={preferences.language} signedIn={cloudUser} onsignedin={(email, token) => { cloudUser = { email, token }; rememberEmail(email); void syncRecords() }} onsignedout={() => { cloudUser = null; rememberEmail(null) }} onclose={() => accountOpen = false}/>{/if}
+{#if history && cloudUser}<SessionHistory language={preferences.language} token={cloudUser.token} initialCourse={history.course} onexport={exportRecord} onsignedout={() => { history = null; void signedOutByService() }} onclose={() => history = null}/>{/if}
 {#if coursePrompt && cloudUser}<CourseDialog language={preferences.language} token={cloudUser.token} folder={folderName(coursePrompt.documentPath)} current={coursePrompt.current} earlier={coursePrompt.earlier.length} onchoose={(course, includeEarlier) => { void chooseCourse(course, includeEarlier) }} onlater={() => { if (coursePrompt) laterFolders.add(folderOf(coursePrompt.documentPath)); coursePrompt = null }}/>{/if}
 {#if inkSave}<InkSaveDialog language={preferences.language} pages={Object.values(inkSave.ink).filter(page => page.strokes.length).length} busy={exporting} error={inkSaveError} onsave={format => { void saveInk(format) }} ondiscard={closeInkSave}/>{/if}
 {#if presenterSession}<Presenter session={presenterSession} onshowaudience={() => presenterHost?.showAudience()} onaction={action => presenterHost?.action(action)} {liveStarting} onlivestart={desktop || liveServiceConfigured ? requestLive : undefined} offer={liveIdOffer ? { message: t('liveIdsOffer', { count: liveIdOffer.count }), actions: [{ label: t('liveIdsAdd'), primary: true, onclick: () => { void addSlideIdsAndStartLive() } }, { label: t('liveIdsSkip'), onclick: () => { liveIdOffer = null; void startLive() } }] } : undefined} liveBar={live ? liveBar : undefined} notice={liveError} ondismiss={() => liveError = ''}/>{/if}

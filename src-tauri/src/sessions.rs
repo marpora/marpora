@@ -8,6 +8,7 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
 };
+use tauri_plugin_dialog::DialogExt;
 
 const MAX_RECORD: usize = 8 * 1024 * 1024;
 const MAX_LISTED: usize = 500;
@@ -260,6 +261,60 @@ pub async fn save_session_record(
     .map_err(|e| e.to_string())?
 }
 
+/// Write a downloaded session record where the teacher chose. The content
+/// must be JSON; the file always ends in `.json`.
+pub fn write_export(destination: &Path, content: &str) -> Result<PathBuf, String> {
+    if content.len() > MAX_RECORD || serde_json::from_str::<serde_json::Value>(content).is_err() {
+        return Err("MAR_PORA:invalidExport".into());
+    }
+    let mut destination = destination.to_path_buf();
+    if destination.extension().and_then(|e| e.to_str()) != Some("json") {
+        let name = destination
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "session".into());
+        destination.set_file_name(format!("{name}.json"));
+    }
+    let folder = destination.parent().ok_or("MAR_PORA:invalidExport")?;
+    let mut temporary = tempfile::Builder::new()
+        .prefix(".marpora-")
+        .suffix(".tmp")
+        .tempfile_in(folder)
+        .map_err(|e| e.to_string())?;
+    temporary
+        .write_all(content.as_bytes())
+        .map_err(|e| e.to_string())?;
+    temporary.as_file().sync_all().map_err(|e| e.to_string())?;
+    temporary
+        .persist(&destination)
+        .map_err(|e| e.error.to_string())?;
+    Ok(destination)
+}
+
+#[tauri::command]
+pub async fn export_session_record(
+    app: tauri::AppHandle,
+    suggested_name: String,
+    content: String,
+) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(selected) = app
+            .dialog()
+            .file()
+            .add_filter("JSON", &["json"])
+            .set_file_name(&suggested_name)
+            .blocking_save_file()
+        else {
+            return Ok(None);
+        };
+        let destination = selected.into_path().map_err(|e| e.to_string())?;
+        let written = write_export(&destination, &content)?;
+        Ok(Some(written.to_string_lossy().into_owned()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -276,6 +331,16 @@ mod tests {
         assert!(folder.path().join(&first).is_file());
         assert!(store(&deck, "bad", "{}").is_err());
         assert!(store(&deck, "20261201-143000Z", "not json").is_err());
+    }
+
+    #[test]
+    fn exports_a_record_as_json_only() {
+        let folder = tempfile::tempdir().unwrap();
+        let written =
+            write_export(&folder.path().join("week 3-20261201"), "{\"version\":1}").unwrap();
+        assert_eq!(written, folder.path().join("week 3-20261201.json"));
+        assert_eq!(fs::read_to_string(&written).unwrap(), "{\"version\":1}");
+        assert!(write_export(&folder.path().join("x.json"), "not json").is_err());
     }
 
     #[test]

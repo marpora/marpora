@@ -26,6 +26,7 @@ async function desktopWithKeychain(page: Page) {
           const startedAt = `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6)}T${time.slice(0, 2)}:${time.slice(2, 4)}:${time.slice(4, 6)}.000Z`
           return { name: `week1-${day}-${time}.json`, content: JSON.stringify({ version: 1, code, title: 'week1', startedAt, endedAt: startedAt, participants: 3, polls: [], signals: [] }) }
         })
+        if (cmd === 'export_session_record') { w.exported = args; return `/Downloads/${args.suggestedName}` }
         if (cmd === 'plugin:event|listen') return ++eventId
         return null
       },
@@ -37,6 +38,7 @@ async function desktopWithKeychain(page: Page) {
 const token = 'T'.repeat(43)
 function fakeCloud(page: Page, { signedIn = false } = {}) {
   const calls: { method: string; path: string; body: any }[] = []
+  let deleted = false
   const courses: { id: string; name: string; createdAt: string; archived: boolean; records: number }[] = [{ id: 'c-existing00000000', name: 'Old course', createdAt: '2026-01-01T00:00:00.000Z', archived: false, records: 4 }]
   return page.route('https://api.marpora.com/**', async (route: Route) => {
     const request = route.request()
@@ -63,6 +65,18 @@ function fakeCloud(page: Page, { signedIn = false } = {}) {
     if (path === '/v1/courses' && request.method() === 'GET') return reply(200, { courses })
     if (path === '/v1/courses' && request.method() === 'POST') { const course = { id: `c-new${String(courses.length).padStart(13, '0')}`, name: body.name, createdAt: '2026-12-02T00:00:00.000Z', archived: false, records: 0 }; courses.push(course); return reply(201, course) }
     if (path.startsWith('/v1/records/') && request.method() === 'PUT') return reply(200, { id: path.split('/').pop() })
+    const stored = { id: 'ABC234-20261201-143005Z', course: 'c-existing00000000', title: 'week1', deckFile: 'week1.md', startedAt: '2026-12-01T14:30:05.000Z', endedAt: '2026-12-01T15:20:05.000Z', participants: 4, polls: 1, signals: 2, lost: 1, fast: 1, uploadedAt: '2026-12-01T16:00:00.000Z' }
+    if (path === '/v1/records' && request.method() === 'GET') {
+      const course = new URL(request.url()).searchParams.get('course')
+      return reply(200, { records: course === 'c-existing00000000' && !deleted ? [stored] : [], next: null })
+    }
+    if (path === `/v1/records/${stored.id}` && request.method() === 'GET') return reply(200, { ...stored, record: {
+      version: 1, code: 'ABC234', title: 'week1', startedAt: stored.startedAt, endedAt: stored.endedAt, participants: 4,
+      polls: [{ slide: 1, slideId: 's-q', question: 'Which is O(log n)?', options: [{ key: 'A', text: 'Binary search' }, { key: 'B', text: 'Linear scan' }], answer: ['A'], counts: { A: 3, B: 1 }, votes: [], openedAt: stored.startedAt, closedAt: stored.startedAt }],
+      signals: [{ kind: 'lost', slide: 1, slideId: 's-q', participant: 'p1', at: stored.startedAt }, { kind: 'fast', slide: 2, slideId: null, participant: 'p2', at: stored.startedAt }],
+      deck: { file: 'week1.md', sha256: 'a'.repeat(64), slides: [{ index: 0, id: null, title: 'Week 1' }, { index: 1, id: 's-q', title: 'Quiz' }, { index: 2, id: null, title: 'Trees' }] },
+    } })
+    if (path === `/v1/records/${stored.id}` && request.method() === 'DELETE') { deleted = true; return reply(204) }
     return reply(404, { error: 'not_found' })
   }).then(() => calls)
 }
@@ -162,4 +176,46 @@ test('a folder is linked to a course once and its records upload there', async (
   await expect(dialog.getByRole('radio', { name: /CS 461/ })).toBeChecked()
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
+})
+
+test('session history lists a course’s records and shows one session', async ({ page }) => {
+  await desktopWithKeychain(page)
+  await page.addInitScript(([key]) => { localStorage.setItem('marpora.cloud.email', 'teacher@example.edu'); sessionStorage.setItem('test.keychain', key) }, [token])
+  const calls = await fakeCloud(page, { signedIn: true })
+  await page.goto('/')
+  await page.getByTestId('cloud-button').click()
+  await page.getByTestId('history-button').click()
+
+  const history = page.getByTestId('session-history')
+  await expect(history.getByRole('button', { name: /Old course/ })).toHaveAttribute('aria-current', 'true')
+  const list = history.getByTestId('history-list')
+  await expect(list).toContainText('week1')
+  await expect(list).toContainText('4 joined · Polls: 1 · Lost 1 · Too fast 1')
+  await history.screenshot({ path: 'test-results/history-list.png' })
+
+  await list.getByRole('button').first().click()
+  const detail = history.getByTestId('session-detail')
+  await expect(detail).toContainText('50 min')
+  await expect(detail.getByTestId('history-poll')).toContainText('Slide 2 · Quiz')
+  await expect(detail.getByTestId('history-poll')).toContainText('75% correct · Votes: 4')
+  await expect(detail.getByTestId('history-feedback')).toContainText('2 · Quiz')
+  await expect(detail.getByTestId('history-feedback')).toContainText('3 · Trees')
+  await history.screenshot({ path: 'test-results/history-detail.png' })
+
+  await detail.getByRole('button', { name: 'Download JSON' }).click()
+  await expect(detail.getByRole('status')).toHaveText('Saved.')
+  const exported = await page.evaluate(() => (window as any).exported)
+  expect(exported.suggestedName).toBe('week1-20261201-143005Z.json')
+  expect(JSON.parse(exported.content).code).toBe('ABC234')
+
+  await detail.getByRole('button', { name: 'Delete…' }).click()
+  await expect(detail).toContainText('This can’t be undone')
+  await detail.getByTestId('history-delete-confirm').click()
+  await expect(history.getByTestId('session-detail')).toHaveCount(0)
+  expect(calls.some(call => call.method === 'DELETE' && call.path === '/v1/records/ABC234-20261201-143005Z')).toBe(true)
+  await expect(history).toContainText('No session records in this course yet.')
+  await expect(history.getByRole('button', { name: /Old course/ })).toContainText('3')
+
+  await page.keyboard.press('Escape')
+  await expect(history).toHaveCount(0)
 })
