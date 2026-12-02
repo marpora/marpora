@@ -16,3 +16,6 @@ website/node_modules/
 
 dist-web/
 live/.cloudflare/
+cloud/.cloudflare/
+cloud/.secrets.env
+cloud/.env
