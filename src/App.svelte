@@ -14,8 +14,11 @@
   import PresentationSetup from './components/PresentationSetup.svelte'
   import InkSaveDialog from './components/InkSaveDialog.svelte'
   import AccountDialog from './components/AccountDialog.svelte'
+  import CourseDialog from './components/CourseDialog.svelte'
+  import { assignCourse, enqueue, folderName, folderOf, loadQueue, parseRecord, recordId, uploadPending, type PendingRecord } from './lib/record-sync'
   import { cloudAvailable, fetchAccount, forgetToken, rememberedEmail, rememberEmail, storedToken, CloudError } from './lib/cloud'
   import LivePanel from './components/LivePanel.svelte'
+  import CloudMenu from './components/CloudMenu.svelte'
   import { LiveHost, liveServiceConfigured, quizzesFromHtml, resultsOverlay, sessionFile, sha256, slideIdUpgrade, type LiveRecord, type LiveState, type Quiz } from './lib/live'
   import { hasInk, type InkPages } from './lib/ink'
   import { PresentationHost } from './lib/presentation-host'
@@ -55,8 +58,81 @@
     if (!token) { rememberEmail(null); return }
     cloudUser = { email, token }
     try { const account = await fetchAccount(token); if (cloudUser?.token === token) { cloudUser = { email: account.email, token }; rememberEmail(account.email) } }
-    catch (cause) { if (cause instanceof CloudError && cause.code === 'unauthorized' && cloudUser?.token === token) { cloudUser = null; rememberEmail(null); await forgetToken().catch(() => {}) } }
+    catch (cause) { if (cause instanceof CloudError && cause.code === 'unauthorized' && cloudUser?.token === token) { await signedOutByService(); return } }
+    void syncRecords()
   }
+  async function signedOutByService() {
+    cloudUser = null; rememberEmail(null)
+    await forgetToken().catch(() => {})
+  }
+
+  // Session records reach the cloud through a queue; the file beside the deck
+  // is the original. A folder's course is asked once and kept in .marpora/course.json.
+  let cloudNotice = $state<'liveUploaded' | 'liveUploadQueued' | 'liveNoRecords' | null>(null)
+  let coursePrompt = $state<{ documentPath: string; current: string | null; earlier: PendingRecord[] } | null>(null)
+  const laterFolders = new Set<string>()
+  let pendingCount = $state(desktop ? loadQueue().length : 0)
+  let syncing = false
+  async function native<T>(command: string, args: Record<string, unknown>) {
+    const { invoke } = await import('@tauri-apps/api/core')
+    return invoke<T>(command, args)
+  }
+  async function courseLinkFor(documentPath: string) {
+    return (await native<{ course: string; name: string } | null>('read_course_link', { documentPath }))?.course ?? null
+  }
+  async function earlierRecords(documentPath: string): Promise<PendingRecord[]> {
+    const files = await native<{ name: string; content: string }[]>('list_session_records', { documentPath }).catch(() => [])
+    return files.flatMap(file => { const record = parseRecord(file.content), id = record && recordId(record); return record && id ? [{ id, documentPath, record }] : [] })
+  }
+  async function syncRecords() {
+    const user = cloudUser
+    pendingCount = loadQueue().length
+    if (!desktop || !user || syncing || !pendingCount) return
+    syncing = true
+    try {
+      const result = await uploadPending(user.token, courseLinkFor)
+      if (result.stopped?.code === 'unauthorized') { await signedOutByService(); return }
+      if (result.uploaded) cloudNotice = 'liveUploaded'
+      if (result.stopped) cloudNotice = 'liveUploadQueued'
+      // Never interrupt a presentation; ask once the editor is back.
+      const ask = result.needsCourse.find(path => !laterFolders.has(folderOf(path)))
+      if (ask && !presenterSession && !coursePrompt && !accountOpen) await promptCourse(ask)
+    } finally { syncing = false; pendingCount = loadQueue().length }
+  }
+  async function promptCourse(documentPath: string, current: string | null = null) {
+    const queued = new Set(loadQueue().map(entry => entry.id))
+    coursePrompt = { documentPath, current, earlier: (await earlierRecords(documentPath)).filter(entry => !queued.has(entry.id)) }
+  }
+  /** Link the active deck's folder to a course, or move it to another one. */
+  async function changeFolderCourse() {
+    const documentPath = path
+    if (!documentPath || !cloudUser) return
+    laterFolders.delete(folderOf(documentPath))
+    await promptCourse(documentPath, await courseLinkFor(documentPath).catch(() => null))
+  }
+  function retryUploads() { laterFolders.clear(); void syncRecords() }
+  async function chooseCourse(course: { id: string; name: string }, includeEarlier: boolean) {
+    const prompt = coursePrompt
+    coursePrompt = null
+    if (!prompt) return
+    // The link is a convenience; upload even if the folder is read-only.
+    await native('write_course_link', { documentPath: prompt.documentPath, course: course.id, name: course.name }).catch(() => {})
+    assignCourse(prompt.documentPath, course.id)
+    if (includeEarlier) enqueue(...prompt.earlier.map(entry => ({ ...entry, course: course.id })))
+    await syncRecords()
+  }
+  /** Upload every record beside the active deck (asks for the course if the folder has none). */
+  async function uploadFolderRecords() {
+    const documentPath = path
+    if (!documentPath || !cloudUser) return
+    const course = await courseLinkFor(documentPath).catch(() => null)
+    if (!course) { laterFolders.delete(folderOf(documentPath)); await promptCourse(documentPath); return }
+    const earlier = await earlierRecords(documentPath)
+    if (!earlier.length) { cloudNotice = 'liveNoRecords'; return }
+    enqueue(...earlier.map(entry => ({ ...entry, course })))
+    await syncRecords()
+  }
+  $effect(() => { if (!presenterSession && cloudUser) untrack(() => { void syncRecords() }) })
   let updates = $state<UpdateCenter>(), updatesOpen = $state(false), updateInstalling = $state(false)
   let exportOpen = $state(false)
   let systemDark = $state(window.matchMedia('(prefers-color-scheme: dark)').matches)
@@ -476,6 +552,8 @@
     if (desktop && deck.path) {
       const { invoke } = await import('@tauri-apps/api/core')
       liveSaved = await invoke<string>('save_session_record', { documentPath: deck.path, stamp: file.stamp, content: file.content })
+      const saved = parseRecord(file.content), id = saved && recordId(saved)
+      if (cloudUser && saved && id) { enqueue({ id, documentPath: deck.path, record: saved }); void syncRecords() }
     } else {
       const link = document.createElement('a')
       link.href = URL.createObjectURL(new Blob([file.content], { type: 'application/json' }))
@@ -493,7 +571,7 @@
   }
   function keyboard(event: KeyboardEvent, fromPreview = false) {
     if (event.isComposing || ((event.target as Element)?.nodeType === 1 && (event.target as Element).closest('video,audio'))) return
-    if (aiOpen || webHelp || creatingFile || updatesOpen || updateInstalling || inkSave || accountOpen) return
+    if (aiOpen || webHelp || creatingFile || updatesOpen || updateInstalling || inkSave || accountOpen || coursePrompt) return
     if (templatesOpen) { if (event.key === 'Escape') { event.preventDefault(); closeTemplates() }; return }
     if (presenterSession) { const action = keyAction(event); if (action) { event.preventDefault(); presenterHost?.action(action) }; return }
     if (presenterSetup) { if (event.key === 'Escape') { event.preventDefault(); cancelPresentation() }; return }
@@ -588,7 +666,7 @@
   })
 </script>
 
-<svelte:window onpointerdown={(event) => { if (!(event.target as Element).closest('.media-anchor')) mediaOpen = false; if (!(event.target as Element).closest('.preferences-anchor')) preferencesOpen = false; if (!(event.target as Element).closest('.export-anchor')) exportOpen = false }} onkeydown={keyboard} onbeforeunload={beforeUnload} onpagehide={() => { void presenterHost?.stop() }} onpointermove={resize} onpointerup={() => dragging = false} />
+<svelte:window ononline={() => { void syncRecords() }} onpointerdown={(event) => { if (!(event.target as Element).closest('.media-anchor')) mediaOpen = false; if (!(event.target as Element).closest('.preferences-anchor')) preferencesOpen = false; if (!(event.target as Element).closest('.export-anchor')) exportOpen = false }} onkeydown={keyboard} onbeforeunload={beforeUnload} onpagehide={() => { void presenterHost?.stop() }} onpointermove={resize} onpointerup={() => dragging = false} />
 
 <div class="app-shell" class:web-shell={online} class:focus-mode={focused} class:presenter-active={!!presenterSession} class:resizing={dragging} inert={(online && !initialized) || presenterSetup || !!presenterSession || templatesOpen || updateInstalling}>
   <header class="toolbar">
@@ -607,9 +685,10 @@
     <div class="toolbar-end">
       {#if online}<button class="quiet-button web-about" onclick={() => webHelp = true}>{t('onlineAbout')}</button>{:else}<button class="quiet-button ai-button" onclick={() => aiOpen = true}>{t('workWithAI')}</button>{/if}
       <button type="button" class="quiet-button" bind:this={templatesButton} onclick={showTemplates} disabled={fileBusy || exporting}>{t('templates')}</button>
+      {#if cloudAvailable}<CloudMenu language={preferences.language} user={cloudUser} folder={path && active.kind === 'markdown' ? folderName(path) : null} pending={pendingCount} readCourse={() => native<{ course: string; name: string } | null>('read_course_link', { documentPath: path })} onsignin={() => { preferencesOpen = false; accountOpen = true }} onaccount={() => accountOpen = true} onupload={() => { void uploadFolderRecords() }} oncourse={() => { void changeFolderCourse() }} onretry={retryUploads}/>{/if}
       <div class="preferences-anchor">
         <button class="icon-button" aria-label={t('preferences')} title={t('preferences')} aria-expanded={preferencesOpen} onclick={() => preferencesOpen = !preferencesOpen}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5h12M4 10h12M4 15h12"/><circle cx="7" cy="5" r="2"/><circle cx="13" cy="10" r="2"/><circle cx="8" cy="15" r="2"/></svg></button>
-        {#if preferencesOpen}<PreferencesPanel value={preferences} onchange={(value) => preferences = value} onclose={() => preferencesOpen = false} account={cloudUser} onaccount={cloudAvailable ? () => { preferencesOpen = false; accountOpen = true } : undefined} onupdates={() => { preferencesOpen = false; void updates?.open() }}/>{/if}
+        {#if preferencesOpen}<PreferencesPanel value={preferences} onchange={(value) => preferences = value} onclose={() => preferencesOpen = false} onupdates={() => { preferencesOpen = false; void updates?.open() }}/>{/if}
       </div>
       <div class="export-anchor"><button class="quiet-button" disabled={exporting || active.kind === 'pdf'} aria-expanded={exportOpen} onclick={() => exportOpen = !exportOpen}>{exporting ? t('exporting') : t('export')}</button>{#if exportOpen}<div class="export-menu"><button onclick={() => exportFile('html')}>{t('exportHtml')}</button><button onclick={() => exportFile('pdf')}>{t('exportPdf')}</button></div>{/if}</div>
       <div class="layout-controls" class:read-only={active.kind !== 'markdown'} aria-label={t('layout')}>
@@ -633,6 +712,7 @@
   {/if}
 
   {#if liveSaved}<div class="notice" role="status" data-testid="live-saved"><span>{t('liveSaved', { path: liveSaved })}</span><button onclick={() => liveSaved = null}>{t('close')}</button></div>{/if}
+  {#if cloudNotice}<div class="notice" role="status" data-testid="cloud-notice"><span>{t(cloudNotice)}</span><button onclick={() => cloudNotice = null}>{t('close')}</button></div>{/if}
   {#if exported}<div class="notice" role="status"><span>{t('exported', { name: fileName(exported) })}</span>{#if desktop}<button onclick={previewExport}>{t('openExport')}</button>{/if}<button onclick={() => exported = null}>{t('close')}</button></div>{/if}
   <div class="content-shell">
     {#if sidebar}<aside class="folder-sidebar" aria-label={t('folder')}>
@@ -709,7 +789,8 @@
 </div>
 
 {#if presenterSetup}<PresentationSetup language={preferences.language} starting={presenterStarting} onstart={startPresentation} onclose={cancelPresentation}/>{/if}
-{#if accountOpen}<AccountDialog language={preferences.language} signedIn={cloudUser} onsignedin={(email, token) => { cloudUser = { email, token }; rememberEmail(email) }} onsignedout={() => { cloudUser = null; rememberEmail(null) }} onclose={() => accountOpen = false}/>{/if}
+{#if accountOpen}<AccountDialog language={preferences.language} signedIn={cloudUser} onsignedin={(email, token) => { cloudUser = { email, token }; rememberEmail(email); void syncRecords() }} onsignedout={() => { cloudUser = null; rememberEmail(null) }} onclose={() => accountOpen = false}/>{/if}
+{#if coursePrompt && cloudUser}<CourseDialog language={preferences.language} token={cloudUser.token} folder={folderName(coursePrompt.documentPath)} current={coursePrompt.current} earlier={coursePrompt.earlier.length} onchoose={(course, includeEarlier) => { void chooseCourse(course, includeEarlier) }} onlater={() => { if (coursePrompt) laterFolders.add(folderOf(coursePrompt.documentPath)); coursePrompt = null }}/>{/if}
 {#if inkSave}<InkSaveDialog language={preferences.language} pages={Object.values(inkSave.ink).filter(page => page.strokes.length).length} busy={exporting} error={inkSaveError} onsave={format => { void saveInk(format) }} ondiscard={closeInkSave}/>{/if}
 {#if presenterSession}<Presenter session={presenterSession} onshowaudience={() => presenterHost?.showAudience()} onaction={action => presenterHost?.action(action)} {liveStarting} onlivestart={desktop || liveServiceConfigured ? requestLive : undefined} offer={liveIdOffer ? { message: t('liveIdsOffer', { count: liveIdOffer.count }), actions: [{ label: t('liveIdsAdd'), primary: true, onclick: () => { void addSlideIdsAndStartLive() } }, { label: t('liveIdsSkip'), onclick: () => { liveIdOffer = null; void startLive() } }] } : undefined} liveBar={live ? liveBar : undefined} notice={liveError} ondismiss={() => liveError = ''}/>{/if}
 {#snippet liveBar()}{#if live && presenterSession}<LivePanel {live} quiz={liveDeck?.quizzes[presenterSession.position.slide] ?? null} slide={presenterSession.position.slide} overlay={liveOverlay} language={preferences.language} onopen={openLivePoll} onclose={() => liveHost?.closePoll()} onreveal={revealLivePoll} ontogglejoin={() => setLiveOverlay(liveOverlay === 'join' ? null : 'join')} onhideresults={() => setLiveOverlay(null)} onend={() => { void endLive() }}/>{/if}{/snippet}

@@ -7,6 +7,7 @@
     signedIn: { email: string; token: string } | null
     onsignedin: (email: string, token: string) => void
     onsignedout: () => void
+    /** Upload the session records beside the active deck; absent without a saved deck. */
     onclose: () => void
   } = $props()
   const t = $derived(translator(language))

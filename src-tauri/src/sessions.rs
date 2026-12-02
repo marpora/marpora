@@ -2,6 +2,7 @@
 //! `.marpora/sessions/` so feedback travels with the Markdown it describes.
 
 use super::{require_grant, Documents};
+use serde::{Deserialize, Serialize};
 use std::{
     fs,
     io::Write,
@@ -9,6 +10,7 @@ use std::{
 };
 
 const MAX_RECORD: usize = 8 * 1024 * 1024;
+const MAX_LISTED: usize = 500;
 
 fn valid_stamp(stamp: &str) -> bool {
     // 20261201-143000Z
@@ -86,6 +88,162 @@ pub fn store(document: &Path, stamp: &str, content: &str) -> Result<String, Stri
     Err("MAR_PORA:liveRecordFailed".into())
 }
 
+/// The Marpora Cloud course a folder's session records belong to, kept in
+/// `.marpora/course.json` so the choice travels with the decks (and git).
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
+pub struct CourseLink {
+    pub course: String,
+    pub name: String,
+}
+
+fn valid_course(link: &CourseLink) -> bool {
+    let id = link.course.as_bytes();
+    id.len() == 18
+        && id.starts_with(b"c-")
+        && id[2..]
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        && !link.name.trim().is_empty()
+        && link.name.chars().count() <= 120
+}
+
+fn state_folder(document: &Path) -> Result<PathBuf, String> {
+    Ok(document
+        .parent()
+        .ok_or("MAR_PORA:badDirectory")?
+        .canonicalize()
+        .map_err(|e| e.to_string())?
+        .join(".marpora"))
+}
+
+/// A regular file (not a symlink) no larger than `limit`.
+fn small_file(path: &Path, limit: usize) -> bool {
+    path.symlink_metadata()
+        .map(|meta| meta.file_type().is_file() && meta.len() as usize <= limit)
+        .unwrap_or(false)
+}
+
+pub fn read_link(document: &Path) -> Result<Option<CourseLink>, String> {
+    let state = state_folder(document)?;
+    let path = state.join("course.json");
+    if state
+        .symlink_metadata()
+        .map(|m| !m.is_dir())
+        .unwrap_or(true)
+        || !small_file(&path, 4096)
+    {
+        return Ok(None);
+    }
+    let text = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    // A damaged or hand-edited link is treated as no link; the app asks again.
+    Ok(serde_json::from_str::<CourseLink>(&text)
+        .ok()
+        .filter(valid_course))
+}
+
+pub fn write_link(document: &Path, link: &CourseLink) -> Result<(), String> {
+    if !valid_course(link) {
+        return Err("MAR_PORA:courseLinkFailed".into());
+    }
+    let state = state_folder(document)?;
+    real_directory(&state)?;
+    let target = state.join("course.json");
+    if target
+        .symlink_metadata()
+        .map(|m| !m.is_file())
+        .unwrap_or(false)
+    {
+        return Err("MAR_PORA:courseLinkFailed".into());
+    }
+    let mut temporary = tempfile::Builder::new()
+        .prefix(".course-")
+        .suffix(".tmp")
+        .tempfile_in(&state)
+        .map_err(|e| e.to_string())?;
+    let text = serde_json::to_string_pretty(link).map_err(|e| e.to_string())? + "\n";
+    temporary
+        .write_all(text.as_bytes())
+        .map_err(|e| e.to_string())?;
+    temporary.as_file().sync_all().map_err(|e| e.to_string())?;
+    temporary
+        .persist(&target)
+        .map_err(|e| e.error.to_string())?;
+    Ok(())
+}
+
+#[derive(Serialize)]
+pub struct SessionFile {
+    pub name: String,
+    pub content: String,
+}
+
+/// Earlier records beside a deck, oldest first; symlinks and odd files skipped.
+pub fn list_records(document: &Path) -> Result<Vec<SessionFile>, String> {
+    let directory = state_folder(document)?.join("sessions");
+    let real = |path: &Path| path.symlink_metadata().map(|m| m.is_dir()).unwrap_or(false);
+    if !real(&directory) || !real(directory.parent().unwrap()) {
+        return Ok(Vec::new());
+    }
+    let mut names: Vec<String> = fs::read_dir(&directory)
+        .map_err(|e| e.to_string())?
+        .filter_map(|entry| entry.ok())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| name.ends_with(".json") && !name.starts_with('.'))
+        .collect();
+    names.sort();
+    names.truncate(MAX_LISTED);
+    Ok(names
+        .into_iter()
+        .filter(|name| small_file(&directory.join(name), MAX_RECORD))
+        .filter_map(|name| {
+            let content = fs::read_to_string(directory.join(&name)).ok()?;
+            Some(SessionFile { name, content })
+        })
+        .collect())
+}
+
+#[tauri::command]
+pub async fn read_course_link(
+    documents: tauri::State<'_, Documents>,
+    document_path: String,
+) -> Result<Option<CourseLink>, String> {
+    let documents = documents.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        read_link(&require_grant(&documents, Path::new(&document_path))?)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn write_course_link(
+    documents: tauri::State<'_, Documents>,
+    document_path: String,
+    course: String,
+    name: String,
+) -> Result<(), String> {
+    let documents = documents.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let document = require_grant(&documents, Path::new(&document_path))?;
+        write_link(&document, &CourseLink { course, name })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn list_session_records(
+    documents: tauri::State<'_, Documents>,
+    document_path: String,
+) -> Result<Vec<SessionFile>, String> {
+    let documents = documents.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        list_records(&require_grant(&documents, Path::new(&document_path))?)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub async fn save_session_record(
     documents: tauri::State<'_, Documents>,
@@ -118,6 +276,41 @@ mod tests {
         assert!(folder.path().join(&first).is_file());
         assert!(store(&deck, "bad", "{}").is_err());
         assert!(store(&deck, "20261201-143000Z", "not json").is_err());
+    }
+
+    #[test]
+    fn links_a_folder_to_a_course_and_lists_its_records() {
+        let folder = tempfile::tempdir().unwrap();
+        let deck = folder.path().join("deck.md");
+        fs::write(&deck, "x").unwrap();
+        assert_eq!(read_link(&deck).unwrap(), None);
+        assert!(list_records(&deck).unwrap().is_empty());
+        let link = CourseLink {
+            course: "c-0123456789abcdef".into(),
+            name: "CS 461".into(),
+        };
+        write_link(&deck, &link).unwrap();
+        assert_eq!(read_link(&deck).unwrap(), Some(link));
+        let bad = CourseLink {
+            course: "../x".into(),
+            name: "x".into(),
+        };
+        assert!(write_link(&deck, &bad).is_err());
+        fs::write(folder.path().join(".marpora/course.json"), "{oops").unwrap();
+        assert_eq!(read_link(&deck).unwrap(), None);
+
+        store(&deck, "20261202-090000Z", "{\"version\":1}").unwrap();
+        store(&deck, "20261201-090000Z", "{\"version\":1}").unwrap();
+        fs::write(folder.path().join(".marpora/sessions/notes.txt"), "x").unwrap();
+        let names: Vec<String> = list_records(&deck)
+            .unwrap()
+            .into_iter()
+            .map(|file| file.name)
+            .collect();
+        assert_eq!(
+            names,
+            ["deck-20261201-090000Z.json", "deck-20261202-090000Z.json"]
+        );
     }
 
     #[cfg(unix)]

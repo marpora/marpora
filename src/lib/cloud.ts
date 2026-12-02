@@ -39,6 +39,12 @@ export const signOutToken = (token: string) => call<void>('POST', '/auth/logout'
 export const revokeDevice = (token: string, id: string) => call<void>('DELETE', `/me/devices/${encodeURIComponent(id)}`, { token })
 export const deleteCloudAccount = (token: string, code: string) => call<void>('DELETE', '/me', { token, body: { code } })
 
+export interface CloudCourse { id: string; name: string; createdAt: string; archived: boolean; records: number }
+export const listCourses = (token: string) => call<{ courses: CloudCourse[] }>('GET', '/courses', { token }).then(result => result.courses)
+export const createCourse = (token: string, name: string) => call<CloudCourse>('POST', '/courses', { token, body: { name } })
+export const putRecord = (token: string, id: string, course: string | null, record: unknown) =>
+  call<{ id: string }>('PUT', `/records/${encodeURIComponent(id)}`, { token, body: { course, record } })
+
 async function native<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const { invoke } = await import('@tauri-apps/api/core')
   return invoke<T>(command, args)

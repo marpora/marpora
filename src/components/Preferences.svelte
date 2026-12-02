@@ -2,7 +2,7 @@
   import { desktop } from '../lib/files'
   import { languageList, translator } from '../lib/i18n'
   import type { Preferences } from '../lib/preferences'
-  let { value, onchange, onclose, onupdates, account = null, onaccount }: { value: Preferences; onchange: (value: Preferences) => void; onclose: () => void; onupdates: () => void; account?: { email: string } | null; onaccount?: () => void } = $props()
+  let { value, onchange, onclose, onupdates }: { value: Preferences; onchange: (value: Preferences) => void; onclose: () => void; onupdates: () => void } = $props()
   const t = $derived(translator(value.language))
   const colors = ['system', 'blue', 'teal', 'rose', 'amber'] as const
 </script>
@@ -23,6 +23,5 @@
   </select>
   {#if desktop}<label for="auto-updates">{t('autoUpdates')}</label><input id="auto-updates" type="checkbox" checked={value.autoUpdates} onchange={event => onchange({ ...value, autoUpdates: event.currentTarget.checked })}/>
   <button class="quiet-button updates-preference" onclick={onupdates}>{t('checkUpdates')}</button>{/if}
-  {#if onaccount}<span class="account-preference-label">{t('account')}</span><button class="quiet-button account-preference" onclick={onaccount} title={account?.email || undefined} data-testid="account-button">{account ? account.email || t('accountSignedIn') : t('accountSignIn')}</button>{/if}
   <p>{t('preferencesHint')}</p>
 </div>
