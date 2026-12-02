@@ -17,7 +17,12 @@ async function start(page: Page) {
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeEnabled()
   return audience
 }
+async function tools(page: Page) {
+  const toggle = page.getByRole('button', { name: 'Drawing tools', exact: true })
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click()
+}
 async function draw(page: Page, tool = 'Pen (P)') {
+  await tools(page)
   await page.getByRole('button', { name: tool, exact: true }).click()
   const bounds = (await page.getByTestId('ink-surface').boundingBox())!
   await page.mouse.move(bounds.x + bounds.width * .2, bounds.y + bounds.height * .35)
@@ -76,6 +81,7 @@ test('eraser, undo and clear are synchronized and a new presentation starts with
   const audience = await start(page)
   await draw(audience)
   await expect(paths(page)).toHaveCount(1)
+  await tools(audience)
   await audience.getByRole('button', { name: 'Eraser (E)', exact: true }).click()
   const bounds = (await audience.getByTestId('ink-surface').boundingBox())!
   await audience.mouse.click(bounds.x + bounds.width * .45, bounds.y + bounds.height * .35)
@@ -83,6 +89,7 @@ test('eraser, undo and clear are synchronized and a new presentation starts with
   await draw(page)
   await draw(page, 'Highlighter (H)')
   await expect(paths(audience)).toHaveCount(2)
+  await tools(audience)
   await audience.getByRole('button', { name: 'Undo stroke', exact: true }).click()
   await expect(paths(page)).toHaveCount(1)
   await audience.getByRole('button', { name: 'Clear this slide', exact: true }).click()
@@ -98,4 +105,23 @@ test('eraser, undo and clear are synchronized and a new presentation starts with
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeEnabled()
   await expect(paths(next)).toHaveCount(0)
   await next.close()
+})
+
+test('mouse clicks turn slides while the drawing tools stay tucked in the corner', async ({ page }) => {
+  const audience = await start(page)
+  const shell = audience.getByTestId('audience')
+  await expect(audience.getByRole('toolbar', { name: 'Drawing tools' })).toHaveCount(0)
+  const bounds = (await audience.getByTestId('ink-surface').boundingBox())!
+  await audience.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+  await expect(shell).toHaveAttribute('data-slide', '1')
+  await audience.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, { button: 'right' })
+  await expect(shell).toHaveAttribute('data-slide', '0')
+  await draw(audience)
+  await expect(paths(page)).toHaveCount(1)
+  await expect(shell).toHaveAttribute('data-slide', '0')
+  await audience.getByRole('button', { name: 'Drawing tools', exact: true }).click()
+  await expect(audience.getByRole('toolbar', { name: 'Drawing tools' })).toHaveCount(0)
+  await audience.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+  await expect(shell).toHaveAttribute('data-slide', '1')
+  await audience.close()
 })
