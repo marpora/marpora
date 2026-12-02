@@ -1,6 +1,8 @@
 import { expect, test, devices } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 
+const service = process.env.MARPORA_LIVE_TARGET || 'http://127.0.0.1:8787'
+
 const deck = `---
 marp: true
 theme: marpora-lecture
@@ -49,7 +51,7 @@ test('a presenter runs a live question; an anonymous student answers; the record
   // A student joins from a phone: no account, no install.
   const phone = await browser.newContext({ ...devices['iPhone 13'], locale: 'en-US' })
   const student = await phone.newPage()
-  await student.goto(`http://127.0.0.1:8787/j/${code}`)
+  await student.goto(`${service}/j/${code}`)
   await expect(student.getByRole('heading', { level: 1 })).toHaveText('trees')
   await expect(page.getByTestId('live-participants')).toHaveText('1 joined')
   await expect(student.getByText('Slide 1 · Trees and traversal')).toBeVisible()

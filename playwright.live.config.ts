@@ -2,7 +2,10 @@ import { defineConfig } from '@playwright/test'
 import { existsSync } from 'node:fs'
 
 // Live classroom end to end: the local live service (Miniflare) plus the browser
-// editor pointed at it. Run with `npm run test:live`.
+// editor pointed at it. Run with `npm run test:live`. To rehearse against a
+// deployed service instead, set MARPORA_LIVE_TARGET (e.g. https://live.marpora.com).
+const target = process.env.MARPORA_LIVE_TARGET || 'http://127.0.0.1:8787'
+const local = !process.env.MARPORA_LIVE_TARGET
 const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 export default defineConfig({
   testDir: './tests/live',
@@ -16,7 +19,8 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   webServer: [
-    { command: 'npm --prefix live run dev', url: 'http://127.0.0.1:8787/healthz', reuseExistingServer: !process.env.CI },
-    { command: 'node scripts/sync-pdf-assets.mjs && vite --host 127.0.0.1 --port 1430 --strictPort', url: 'http://127.0.0.1:1430', reuseExistingServer: !process.env.CI, env: { VITE_MARPORA_LIVE_URL: 'http://127.0.0.1:8787' } },
+    ...(local ? [{ command: 'npm --prefix live run dev', url: 'http://127.0.0.1:8787/healthz', reuseExistingServer: !process.env.CI }] : []),
+    // Never reuse the editor server when targeting a deployed service: a running one may point elsewhere.
+    { command: 'node scripts/sync-pdf-assets.mjs && vite --host 127.0.0.1 --port 1430 --strictPort', url: 'http://127.0.0.1:1430', reuseExistingServer: local && !process.env.CI, env: { VITE_MARPORA_LIVE_URL: target } },
   ],
 })
